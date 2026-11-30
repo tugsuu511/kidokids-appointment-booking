@@ -16,7 +16,7 @@ export function DashboardSummary({ initialData }: { initialData: DashboardSummar
   useEffect(() => {
     const onChange = (event: Event) => {
       const change = (event as CustomEvent<AppointmentChangeEvent>).detail;
-      if (change?.action === "created" && change.appointmentDate !== data.date) return;
+      if (!change || (change.action === "created" && change.appointmentDate !== data.date)) return;
       refresh();
     };
     window.addEventListener(appointmentChangedEventName, onChange);

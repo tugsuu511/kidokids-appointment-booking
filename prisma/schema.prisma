@@ -160,6 +160,8 @@ model Appointment {
   serviceId       String
   status          AppointmentStatus @default(BOOKED)
   notes           String?
+  cancellationReason String?
+  cancelledAt     DateTime?
   followUpOfId    String?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt

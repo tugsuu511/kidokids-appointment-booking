@@ -84,7 +84,7 @@ export async function PATCH(request: Request) {
     }
 
     if (result.changed) {
-      publishAppointmentChange({
+      await publishAppointmentChange({
         appointmentId: result.paymentOrder.appointmentId,
         appointmentDate: result.paymentOrder.appointment.appointmentDate.toISOString().slice(0, 10),
         doctorId: result.paymentOrder.appointment.doctorId,

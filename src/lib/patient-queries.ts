@@ -21,7 +21,8 @@ const patientProfileSelect = {
 } satisfies Prisma.PatientSelect;
 
 export async function getPatientAccessWhere(user: SessionUser): Promise<Prisma.PatientWhereInput | null> {
-  if (user.role === "ADMIN") return {};
+  // Managers book appointments, so they must find and correct any patient record.
+  if (user.role === "ADMIN" || user.role === "MANAGER") return {};
   if (user.role !== "DOCTOR") return null;
 
   const doctor = await getDoctorForUser(user);

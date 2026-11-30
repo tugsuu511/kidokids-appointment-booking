@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
+import { CancelAppointmentDialog, RescheduleAppointmentDialog } from "@/components/appointments/appointment-dialogs";
 import { Button } from "@/components/ui/button";
 import { appointmentChangedEventName, type AppointmentChangeEvent } from "@/components/appointments/appointment-realtime-listener";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import {
   dateFromValue,
   formatAppointmentDate,
   manuallySelectableAppointmentStatusOptions,
+  reschedulableStatuses,
   shiftDate,
   statusLabels,
   statusStyles,
@@ -21,12 +23,15 @@ import {
 
 type DayResult = { date: string; appointments: Appointment[]; error: string };
 
-export function DailyAppointments({ initialDate, initialAppointments, selectedDate, refreshVersion = 0, editable = false, onStatusChange, onDateChange, onDoctorSchedulesChange }: {
+export function DailyAppointments({ initialDate, initialAppointments, selectedDate, refreshVersion = 0, editable = false, doctors, onStatusChange, onDateChange, onDoctorSchedulesChange, onRescheduled }: {
   initialDate: string;
   initialAppointments: Appointment[];
   selectedDate?: string;
   refreshVersion?: number;
   editable?: boolean;
+  /** Enables rescheduling; the doctors a booking can move to. */
+  doctors?: { id: string; label: string }[];
+  onRescheduled?: () => void;
   onStatusChange?: (id: string, status: AppointmentStatusValue) => void;
   onDateChange?: (date: string) => void;
   onDoctorSchedulesChange?: (date: string, schedules: DoctorDailySchedule[]) => void;
@@ -37,6 +42,10 @@ export function DailyAppointments({ initialDate, initialAppointments, selectedDa
   const [revision, setRevision] = useState(0);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [statusError, setStatusError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
+  const canReschedule = editable && Boolean(doctors);
   const initialRequest = useRef({ date: initialDate, refreshVersion });
   const hasRequestedData = useRef(false);
   const currentResult = result.date === date ? result : null;
@@ -72,7 +81,7 @@ export function DailyAppointments({ initialDate, initialAppointments, selectedDa
   useEffect(() => {
     const onAppointmentChanged = (event: Event) => {
       const change = (event as CustomEvent<AppointmentChangeEvent>).detail;
-      if (change?.appointmentDate === date) setRevision((value) => value + 1);
+      if (change?.action === "resync" || change?.appointmentDate === date) setRevision((value) => value + 1);
     };
     window.addEventListener(appointmentChangedEventName, onAppointmentChanged);
     return () => window.removeEventListener(appointmentChangedEventName, onAppointmentChanged);
@@ -85,21 +94,31 @@ export function DailyAppointments({ initialDate, initialAppointments, selectedDa
     onDateChange?.(value);
   }
 
-  async function updateStatus(id: string, status: AppointmentStatusValue) {
+  /** Returns an error message, or null on success. */
+  async function updateStatus(id: string, status: AppointmentStatusValue, cancellationReason?: string) {
     setUpdatingId(id);
     setStatusError("");
+    setNotice("");
     try {
-      const response = await fetch("/api/appointments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) });
+      const response = await fetch("/api/appointments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status, ...(cancellationReason ? { cancellationReason } : {}) }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Төлөв шинэчлэх үед алдаа гарлаа.");
-      setResult((previous) => ({ ...previous, appointments: previous.appointments.map((appointment) => appointment.id === id ? { ...appointment, status } : appointment) }));
+      setResult((previous) => ({ ...previous, appointments: previous.appointments.map((appointment) => appointment.id === id ? { ...appointment, status, ...(cancellationReason ? { cancellationReason } : {}) } : appointment) }));
       onStatusChange?.(id, status);
       setRevision((value) => value + 1);
+      return null;
     } catch (error) {
-      setStatusError(error instanceof Error ? error.message : "Төлөв шинэчлэх үед алдаа гарлаа.");
+      const message = error instanceof Error ? error.message : "Төлөв шинэчлэх үед алдаа гарлаа.";
+      if (!cancellationReason) setStatusError(message);
+      return message;
     } finally {
       setUpdatingId(null);
     }
+  }
+
+  function chooseStatus(appointment: Appointment, status: AppointmentStatusValue) {
+    if (status === "CANCELLED") setCancelTarget(appointment);
+    else void updateStatus(appointment.id, status);
   }
 
   return (
@@ -118,9 +137,10 @@ export function DailyAppointments({ initialDate, initialAppointments, selectedDa
       </div>
       {currentResult?.error ? <div role="alert" className="flex items-center gap-2 bg-red-50 px-4 py-3 text-sm text-red-700"><p>{currentResult.error}</p><Button type="button" variant="outline" size="sm" onClick={() => setRevision((value) => value + 1)}>Жагсаалт дахин авах</Button></div> : null}
       {statusError ? <p role="alert" className="bg-red-50 px-4 py-3 text-sm text-red-700">{statusError}</p> : null}
+      {notice ? <p role="status" className="bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</p> : null}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[850px] text-left text-sm" aria-busy={!currentResult}>
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Огноо</th><th className="px-4 py-3">Цаг</th><th className="px-4 py-3">Өвчтөн</th><th className="px-4 py-3">Эмч</th><th className="px-4 py-3">Үйлчилгээ</th><th className="px-4 py-3">Төлөв</th></tr></thead>
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Огноо</th><th className="px-4 py-3">Цаг</th><th className="px-4 py-3">Өвчтөн</th><th className="px-4 py-3">Эмч</th><th className="px-4 py-3">Үйлчилгээ</th><th className="px-4 py-3">Төлөв</th>{canReschedule ? <th className="px-4 py-3 text-right">Үйлдэл</th> : null}</tr></thead>
           <tbody className="divide-y divide-slate-100">
             {appointments.map((appointment) => <tr key={appointment.id} className="hover:bg-slate-50">
               <td className="px-4 py-3 text-slate-700">{formatAppointmentDate(appointment.appointmentDate)}</td>
@@ -130,13 +150,26 @@ export function DailyAppointments({ initialDate, initialAppointments, selectedDa
               <td className="px-4 py-3 text-slate-700">{appointment.service.name}</td>
               <td className="px-4 py-3">{editable ? (() => {
                 const options = manuallySelectableAppointmentStatusOptions(appointment.status);
-                return <select value={appointment.status} disabled={updatingId !== null || options.length === 1} onChange={(event) => void updateStatus(appointment.id, event.target.value as AppointmentStatusValue)} className={`rounded-full border-0 px-3 py-1 text-xs font-medium ${statusStyles[appointment.status]}`} aria-label="Захиалгын төлөв">{options.map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}</select>;
-              })() : <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[appointment.status]}`}>{statusLabels[appointment.status]}</span>}</td>
+                return <select value={appointment.status} disabled={updatingId !== null || options.length === 1} onChange={(event) => chooseStatus(appointment, event.target.value as AppointmentStatusValue)} className={`rounded-full border-0 px-3 py-1 text-xs font-medium ${statusStyles[appointment.status]}`} aria-label="Захиалгын төлөв">{options.map((value) => <option key={value} value={value}>{statusLabels[value]}</option>)}</select>;
+              })() : <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyles[appointment.status]}`}>{statusLabels[appointment.status]}</span>}
+                {appointment.status === "CANCELLED" && appointment.cancellationReason ? <p className="mt-1 max-w-56 text-xs text-slate-500" title={appointment.cancellationReason}>Шалтгаан: {appointment.cancellationReason}</p> : null}</td>
+              {canReschedule ? <td className="px-4 py-3 text-right">{reschedulableStatuses.includes(appointment.status) ? <Button type="button" variant="outline" size="sm" disabled={updatingId !== null} onClick={() => { setNotice(""); setRescheduleTarget(appointment); }}>Цаг шилжүүлэх</Button> : null}</td> : null}
             </tr>)}
-            {appointments.length === 0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-slate-500">{!currentResult ? "Уншиж байна..." : currentResult.error ? "Захиалгын жагсаалтыг дахин шалгана уу." : "Энэ өдөр захиалга байхгүй."}</td></tr> : null}
+            {appointments.length === 0 ? <tr><td colSpan={canReschedule ? 7 : 6} className="px-4 py-12 text-center text-slate-500">{!currentResult ? "Уншиж байна..." : currentResult.error ? "Захиалгын жагсаалтыг дахин шалгана уу." : "Энэ өдөр захиалга байхгүй."}</td></tr> : null}
           </tbody>
         </table>
       </div>
+      {editable ? <CancelAppointmentDialog appointment={cancelTarget} onClose={() => setCancelTarget(null)} onConfirm={async (reason) => {
+        const failure = await updateStatus(cancelTarget!.id, "CANCELLED", reason);
+        if (!failure) setCancelTarget(null);
+        return failure;
+      }} /> : null}
+      {canReschedule ? <RescheduleAppointmentDialog appointment={rescheduleTarget} doctors={doctors!} onClose={() => setRescheduleTarget(null)} onDone={(newDate) => {
+        setRescheduleTarget(null);
+        setNotice(`Цаг шилжлээ: ${formatAppointmentDate(newDate)}.`);
+        setRevision((value) => value + 1);
+        onRescheduled?.();
+      }} /> : null}
     </div>
   );
 }

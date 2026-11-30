@@ -16,6 +16,7 @@ export type Appointment = {
   startTime: string;
   endTime: string;
   status: AppointmentStatusValue;
+  cancellationReason?: string | null;
   patient: {
     id: string;
     registerNo: string | null;
@@ -68,6 +69,9 @@ const appointmentStatusTransitions: Record<AppointmentStatusValue, readonly Appo
   CANCELLED: [],
   NO_SHOW: [],
 };
+
+/** Only bookings the patient has not attended yet can move to another time. */
+export const reschedulableStatuses: readonly AppointmentStatusValue[] = ["BOOKED", "CONFIRMED"];
 
 export function canTransitionAppointmentStatus(current: AppointmentStatusValue, next: AppointmentStatusValue) {
   return current === next || appointmentStatusTransitions[current].includes(next);

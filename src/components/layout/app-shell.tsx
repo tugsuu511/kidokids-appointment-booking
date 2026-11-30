@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, Clock3, LayoutDashboard, LoaderCircle, Stethoscope, UserRoundCog, UsersRound, UserRound } from "lucide-react";
+import { CalendarClock, CalendarDays, Clock3, LayoutDashboard, LoaderCircle, Stethoscope, UserRoundCog, UsersRound, UserRound } from "lucide-react";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { AppointmentRealtimeListener } from "@/components/appointments/appointment-realtime-listener";
 import Loading from "@/app/loading";
@@ -11,14 +11,17 @@ import { roleLabels } from "@/types/staff";
 import type { SessionUser } from "@/types/auth";
 import { canAccessAppointmentData } from "@/lib/permissions";
 
-const adminNavItems = [
+const managerNavItems = [
   { href: "/dashboard", label: "Хяналтын самбар", icon: LayoutDashboard },
   { href: "/appointments", label: "Цаг захиалга", icon: CalendarDays },
+  { href: "/schedule", label: "Эмчийн хуваарь", icon: CalendarClock },
   { href: "/patients", label: "Үйлчлүүлэгчид", icon: UsersRound },
-  { href: "/doctors", label: "Ажилтны бүртгэл", icon: UserRoundCog },
 ];
 
-const managerNavItems = adminNavItems.slice(0, 2);
+const adminNavItems = [
+  ...managerNavItems,
+  { href: "/doctors", label: "Ажилтны бүртгэл", icon: UserRoundCog },
+];
 const doctorNavItems = [{ href: "/doctor", label: "Миний үзлэгүүд", icon: Stethoscope }];
 
 const nurseNavItems = [{ href: "/nurse", label: "Сувилагчийн хэсэг", icon: UserRound }];

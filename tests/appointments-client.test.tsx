@@ -181,8 +181,8 @@ test("a conflict created by another user refreshes availability and locks the ne
   const view = mount([]);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
   testing.fireEvent.click(view.getByRole("button", { name: "09:00 сонгох" }));
-  testing.fireEvent.change(view.getByLabelText("Өвчтөний нэр"), { target: { value: "Example" } });
-  testing.fireEvent.submit(view.getByLabelText("Өвчтөний нэр").closest("form")!);
+  testing.fireEvent.change(view.getByLabelText("Нэр"), { target: { value: "Example" } });
+  testing.fireEvent.submit(view.getByLabelText("Нэр").closest("form")!);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ error: "Already booked" }, { status: 409 })));
   assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, true);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: slots })));
@@ -199,9 +199,9 @@ for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
       testing.fireEvent.change(view.getByLabelText("Огноо"), { target: { value: bookingDate } });
     }
     await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
-    testing.fireEvent.change(view.getByLabelText("Өвчтөний нэр"), { target: { value: "New patient" } });
+    testing.fireEvent.change(view.getByLabelText("Нэр"), { target: { value: "New patient" } });
     testing.fireEvent.click(view.getByRole("button", { name: "09:00 сонгох" }));
-    testing.fireEvent.submit(view.getByLabelText("Өвчтөний нэр").closest("form")!);
+    testing.fireEvent.submit(view.getByLabelText("Нэр").closest("form")!);
 
     const saveRequest = requests.at(-1)!;
     assert.equal(saveRequest.method, "POST");
@@ -218,7 +218,7 @@ for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
     };
     await testing.act(async () => saveRequest.resolve(Response.json({ appointment: created }, { status: 201 })));
 
-    assert.equal(view.queryByLabelText("Өвчтөний нэр"), null);
+    assert.equal(view.queryByLabelText("Нэр"), null);
     const refreshRequest = requests.slice(requestCount).find((request) => request.url === `/api/appointments?date=${bookingDate}`);
     assert.ok(refreshRequest, "a successful save must reload the booked day's list without waiting for SSE");
     assert.equal((view.getByLabelText("Огноогоор шүүх") as HTMLInputElement).value, bookingDate);

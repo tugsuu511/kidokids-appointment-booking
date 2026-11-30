@@ -36,15 +36,28 @@ hostname, and optionally `STAFF_TEST_BASE_URL` (default `http://localhost:3100`)
 Run `npx tsx tests/staff-api.integration.mts`. The check creates temporary staff,
 exercises authorization and session revocation, and removes its fixtures.
 
-The process-local SSE implementation below still requires a shared pub/sub
-service for reliable delivery between separate Vercel instances. This is separate
-from the function-region and query-latency configuration.
+Migration `20261130000000_add_appointment_cancellation` adds two nullable
+columns (`cancellationReason`, `cancelledAt`) to `Appointment`. Apply it with
+`npx prisma migrate deploy` before deploying the code that cancels with a reason.
+
+Bookings, reschedules and doctor follow-ups are checked against the doctor's
+weekly hours at `/schedule`. A doctor with no schedule rows at all is not
+restricted; once a schedule is saved, days without hours are stored as days off.
+Review each doctor's hours there after deploying: the seeded schedules cover
+only two weekdays per doctor and would otherwise block bookings on other days.
+
+Realtime appointment updates use Postgres `LISTEN/NOTIFY`, so they reach every
+Vercel instance. Set `DIRECT_URL` to the **unpooled** Neon connection string in
+the production environment: `LISTEN` does not work through the transaction-mode
+pooler. Without it the server derives one by removing `-pooler` from
+`DATABASE_URL`. Each instance holds one listening connection while a browser has
+the stream open and releases it 30 seconds after the last one closes.
 
 ## Architecture
 
 `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`, Prisma Client, and the Next.js API run **only** on one long-lived Node.js production server. The Windows installer is an Electron browser shell; it contains no database credential and no Prisma code.
 
-The appointment event stream is process-local Server-Sent Events (SSE). Run exactly one Node.js server process for this release. If the server is later scaled to multiple replicas, replace `src/lib/appointment-events.ts` with a shared Redis, Ably, Pusher, or Postgres-LISTEN/NOTIFY pub/sub implementation before enabling replicas.
+The appointment event stream is Server-Sent Events (SSE) backed by Postgres `LISTEN/NOTIFY` (`src/lib/appointment-events.ts`), so any number of server processes or replicas can run. A stream ends itself after about 4.5 minutes (under the 300-second `maxDuration`) or when its database connection drops; the browser reconnects within 3 seconds and refetches what it shows, so changes made while it was disconnected are not lost.
 
 ## Deploy the server
 

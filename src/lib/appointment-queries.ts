@@ -16,6 +16,7 @@ export async function getDailyAppointments(value: string, doctorId?: string): Pr
       startTime: true,
       endTime: true,
       status: true,
+      cancellationReason: true,
       patient: {
         select: {
           id: true,

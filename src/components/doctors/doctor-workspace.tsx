@@ -72,7 +72,7 @@ export function DoctorWorkspace({
   useEffect(() => {
     const onAppointmentChanged = (event: Event) => {
       const change = (event as CustomEvent<AppointmentChangeEvent>).detail;
-      if (change?.appointmentDate === date) void load(date, selectedId);
+      if (change?.action === "resync" || change?.appointmentDate === date) void load(date, selectedId);
     };
     window.addEventListener(appointmentChangedEventName, onAppointmentChanged);
     return () => window.removeEventListener(appointmentChangedEventName, onAppointmentChanged);
