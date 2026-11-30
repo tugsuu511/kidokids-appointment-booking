@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { appointmentChangedEventName, type AppointmentChangeEvent } from "@/components/appointments/appointment-realtime-listener";
 import { PatientProfileForm } from "@/components/doctors/doctor-patient-tools";
+import { FollowUpSlotPicker } from "@/components/doctors/follow-up-slot-picker";
+import { durationMinutes } from "@/lib/slots";
 import { PatientDetailsDialog } from "@/components/patients/patient-details-dialog";
 import { PatientSearchPanel } from "@/components/patients/patient-search-panel";
 import {
@@ -114,6 +116,11 @@ export function DoctorWorkspace({
     if (!selected) return;
 
     const form = new FormData(event.currentTarget);
+    if (scheduleFollowUp && !form.get("startTime")) {
+      setSuccess("");
+      setError("Давтан үзлэгийн сул цагийг сонгоно уу.");
+      return;
+    }
     const saved = await request(
       "/api/doctor/appointments",
       {
@@ -266,22 +273,7 @@ export function DoctorWorkspace({
                     />
                     Давтан үзлэг товлох
                   </label>
-                  {scheduleFollowUp ? (
-                    <div className="grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-2">
-                      <Input
-                        name="appointmentDate"
-                        aria-label="Давтан үзлэгийн огноо"
-                        type="date"
-                        min={todayValue()}
-                        defaultValue={date < todayValue() ? todayValue() : date}
-                        required
-                      />
-                      <div className="flex gap-2">
-                        <Input name="startTime" aria-label="Эхлэх цаг" type="time" defaultValue="09:00" required />
-                        <Input name="endTime" aria-label="Дуусах цаг" type="time" defaultValue="09:30" required />
-                      </div>
-                    </div>
-                  ) : null}
+                  {scheduleFollowUp ? <FollowUpSlotPicker key={selected.id} initialDate={date < todayValue() ? todayValue() : date} durationMinutes={durationMinutes(selected.startTime, selected.endTime)} /> : null}
                 </div>
 
                 <div className="grid gap-3 border-t border-slate-100 pt-5">

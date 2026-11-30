@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getSignedInAccount } from "@/lib/auth";
 import { finishAttendance } from "@/lib/attendance-queries";
 
 // Logout changes session state, so GET/prefetch requests must never execute it.
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser();
+    const user = (await getSignedInAccount())?.user;
     if (user) await finishAttendance(user);
   } catch (error) {
     console.error("Attendance checkout failed:", error);

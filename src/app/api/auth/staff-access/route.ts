@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { createStaffAccessToken, getCurrentUser } from "@/lib/auth";
+import { lockedForSeconds, lockedMessage, recordFailure, recordSuccess, throttlePolicies } from "@/lib/auth-throttle";
 import { prisma } from "@/lib/prisma";
 import { staffAccessPasswordKey } from "@/lib/staff-access";
 
@@ -29,9 +30,16 @@ export async function POST(request: Request) {
     if (!passwordSetting?.value) {
       return NextResponse.json({ error: "Ажилтны бүртгэлийн тусдаа нууц үгийг эхлээд үүсгэнэ үү." }, { status: 428 });
     }
+    const throttleKeys = [{ key: `staff-access:${currentUser.id}`, policy: throttlePolicies.staffAccess }];
+    const locked = await lockedForSeconds(throttleKeys);
+    if (locked > 0) {
+      return NextResponse.json({ error: lockedMessage(locked) }, { status: 429, headers: { "Retry-After": String(locked) } });
+    }
     if (!(await bcrypt.compare(parsed.data.password, passwordSetting.value))) {
+      await recordFailure(throttleKeys);
       return NextResponse.json({ error: "Нууц үг буруу байна." }, { status: 401 });
     }
+    await recordSuccess(throttleKeys);
 
     const token = await createStaffAccessToken(currentUser.id);
     const response = NextResponse.json({ success: true });

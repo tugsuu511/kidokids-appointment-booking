@@ -1,9 +1,36 @@
 import { PrismaClient, AppointmentStatus, Gender, UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { randomBytes } from "node:crypto";
 
 const prisma = new PrismaClient();
 
+/** The seed wipes every table first, so it must never reach a real database by accident. */
+function assertDisposableDatabase() {
+  const host = (() => {
+    try {
+      return new URL(process.env.DATABASE_URL ?? "").hostname;
+    } catch {
+      return "";
+    }
+  })();
+  if (process.env.NODE_ENV === "production" || process.env.NEON_BRANCH === "production") {
+    throw new Error("Refusing to seed: this environment is marked as production.");
+  }
+  if (process.env.SEED_CONFIRM_HOST !== host) {
+    throw new Error(
+      `The seed DELETES ALL DATA in ${host || "the configured database"}.\n` +
+      `To continue, set SEED_CONFIRM_HOST=${host || "<database host>"} and run it again.`,
+    );
+  }
+}
+
+/** A password from the environment, or a random one printed once. Always changed on first sign-in. */
+function seedPassword(envName: string) {
+  return process.env[envName] || `${randomBytes(9).toString("base64url")}7a`;
+}
+
 async function main() {
+  assertDisposableDatabase();
   await prisma.appointment.deleteMany();
   await prisma.doctorSchedule.deleteMany();
   await prisma.service.deleteMany();
@@ -15,14 +42,17 @@ async function main() {
   await prisma.attendance.deleteMany();
   await prisma.user.deleteMany();
 
-  const adminPassword = await bcrypt.hash("Admin123!", 10);
-  const managerPassword = await bcrypt.hash("Manager123!", 10);
-  const doctorPassword = await bcrypt.hash("Doctor123!", 10);
+  const passwords = {
+    admin: seedPassword("SEED_ADMIN_PASSWORD"),
+    manager: seedPassword("SEED_MANAGER_PASSWORD"),
+    doctor: seedPassword("SEED_DOCTOR_PASSWORD"),
+  };
 
   const admin = await prisma.user.create({
     data: {
       username: "admin",
-      passwordHash: adminPassword,
+      passwordHash: await bcrypt.hash(passwords.admin, 10),
+      mustChangePassword: true,
       fullName: "Админ",
       role: UserRole.ADMIN,
       isActive: true,
@@ -32,7 +62,8 @@ async function main() {
   const manager = await prisma.user.create({
     data: {
       username: "manager",
-      passwordHash: managerPassword,
+      passwordHash: await bcrypt.hash(passwords.manager, 10),
+      mustChangePassword: true,
       fullName: "Manager",
       role: UserRole.MANAGER,
       isActive: true,
@@ -42,12 +73,16 @@ async function main() {
   const doctorUser = await prisma.user.create({
     data: {
       username: "doctor",
-      passwordHash: doctorPassword,
+      passwordHash: await bcrypt.hash(passwords.doctor, 10),
+      mustChangePassword: true,
       fullName: "Эмч Наран",
       role: UserRole.DOCTOR,
       isActive: true,
     },
   });
+
+  console.log("Seeded sign-ins (each must change its password on first sign-in):");
+  for (const [username, password] of Object.entries(passwords)) console.log(`  ${username}: ${password}`);
 
   const pediatric = await prisma.department.create({
     data: { name: "Хүүхдийн эмч", isActive: true },

@@ -149,5 +149,6 @@ try {
 } finally {
   await prisma.attendance.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.authThrottle.deleteMany({ where: { key: { contains: prefix } } });
   await prisma.$disconnect();
 }

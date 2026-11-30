@@ -1,5 +1,59 @@
 # Production server and Windows client
 
+## Databases and environment files
+
+| Neon branch   | Used by                                      | Connection settings in |
+| ------------- | -------------------------------------------- | ---------------------- |
+| `production`  | Vercel production, production migrations     | Vercel env, `.env.production-db` |
+| `development` | `npm run dev`, Prisma CLI, integration tests | `.env`, `.env.local`   |
+
+`.env` and `.env.local` point at the `development` branch, so local work and
+`npx prisma migrate deploy` never touch production. `.env.production-db` holds
+only the production `DATABASE_URL`/`DIRECT_URL`. Neither Next.js nor Prisma loads
+it automatically. It is read only by these explicit scripts:
+
+- `npm run db:status:production`: show pending production migrations
+- `npm run db:deploy:production`: apply them
+- `npm run db:flag-default-passwords:production -- --apply`: see below
+
+All `.env*` files are git-ignored. On PowerShell, if `npm`/`npx` are blocked by
+the execution policy, call `npm.cmd`/`npx.cmd`.
+
+`npm run db:seed` deletes every table before inserting demo data. It refuses to
+run on a branch marked production and requires
+`SEED_CONFIRM_HOST=<database host>`. Seeded passwords come from
+`SEED_ADMIN_PASSWORD` etc. or are generated and printed, and must be changed at
+first sign-in.
+
+## Sign-in protection and passwords
+
+- Five wrong passwords for one username within 15 minutes lock that username
+  for 15 minutes, even with the right password. Thirty failures from one client
+  address lock that address. Counters are in the `AuthThrottle` table, so all
+  Vercel instances share them. To unlock someone early, delete their
+  `login-user:<username>` row.
+- Unknown users, inactive users and wrong passwords all get the same message.
+- `User.mustChangePassword` blocks every page and API except `/change-password`
+  until the user picks a new password. Every password the staff registry sets is
+  temporary and sets this flag.
+- `scripts/flag-default-passwords.mjs` flags accounts that still use a password
+  published in this repository (`Admin123!`, `Manager123!` and so on). It only
+  sets the flag; nobody is signed out and no password changes. Run without
+  `--apply` first to see which accounts it would flag.
+
+## Integration tests
+
+Start a server against the `development` branch with a test `JWT_SECRET`, then:
+
+```bash
+STAFF_TEST_DATABASE_URL=<development DIRECT_URL> STAFF_TEST_DATABASE_HOST=<its host> \
+ATTENDANCE_TEST_DATABASE_URL=<same> ATTENDANCE_TEST_DATABASE_HOST=<same host> \
+STAFF_TEST_BASE_URL=http://localhost:3201 ATTENDANCE_TEST_BASE_URL=http://localhost:3201 \
+npm run test:integration
+```
+
+The suites create their own fixtures and remove them afterwards.
+
 ## Vercel production
 
 The Vercel deployment uses `vercel.json` to run Functions in Singapore (`sin1`),
@@ -39,6 +93,15 @@ exercises authorization and session revocation, and removes its fixtures.
 Migration `20261130000000_add_appointment_cancellation` adds two nullable
 columns (`cancellationReason`, `cancelledAt`) to `Appointment`. Apply it with
 `npx prisma migrate deploy` before deploying the code that cancels with a reason.
+
+Migrations `20261201000000_add_auth_throttle` (new table) and
+`20261201010000_add_must_change_password` (new column, default false) are
+additive. Apply them with `npm run db:deploy:production` before deploying this
+code.
+
+Booking slots last as long as the chosen service's `durationMin`. Admins manage
+departments and services at `/departments`. Deactivating a department hides
+its services from booking; existing bookings keep their times and prices.
 
 Bookings, reschedules and doctor follow-ups are checked against the doctor's
 weekly hours at `/schedule`. A doctor with no schedule rows at all is not

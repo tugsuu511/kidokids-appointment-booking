@@ -92,12 +92,14 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   }
 });
 
+export const changePasswordPath = "/change-password";
+
 /**
- * Database-backed authorization for APIs that read or mutate protected data.
- * Database failures intentionally propagate as server errors instead of being
- * misreported as an expired session.
+ * The signed-in account, checked against the database, including accounts
+ * that must change their password first. Only the password-change page and
+ * API may use it directly; everything else uses getCurrentUser.
  */
-export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+export const getSignedInAccount = cache(async (): Promise<{ user: SessionUser; mustChangePassword: boolean } | null> => {
   const sessionUser = await getSessionUser();
   if (!sessionUser) return null;
 
@@ -110,6 +112,7 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       role: true,
       isActive: true,
       sessionVersion: true,
+      mustChangePassword: true,
       staffType: { select: { name: true } },
     },
   });
@@ -117,24 +120,42 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!user || !user.isActive || user.sessionVersion !== (sessionUser.sessionVersion ?? 0)) return null;
 
   return {
-    id: user.id,
-    username: user.username,
-    fullName: user.fullName,
-    role: user.role,
-    sessionVersion: user.sessionVersion,
-    staffTypeName: user.staffType?.name ?? null,
-    attendanceId: sessionUser.attendanceId,
+    mustChangePassword: user.mustChangePassword,
+    user: {
+      id: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      staffTypeName: user.staffType?.name ?? null,
+      attendanceId: sessionUser.attendanceId,
+    },
   };
 });
 
-export async function requireAuth() {
-  const user = await getCurrentUser();
+/**
+ * Database-backed authorization for APIs that read or mutate protected data.
+ * An account that must change its password is treated as signed out here, so
+ * a temporary or default password grants no access to clinic data.
+ * Database failures intentionally propagate as server errors instead of being
+ * misreported as an expired session.
+ */
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  const account = await getSignedInAccount();
+  return account && !account.mustChangePassword ? account.user : null;
+});
 
-  if (!user) {
+export async function requireAuth() {
+  const account = await getSignedInAccount();
+
+  if (!account) {
     redirect("/login");
   }
+  if (account.mustChangePassword) {
+    redirect(changePasswordPath);
+  }
 
-  return user;
+  return account.user;
 }
 
 export async function requireRole(...allowedRoles: Role[]) {

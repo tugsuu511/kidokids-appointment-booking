@@ -19,7 +19,13 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:deploy": "prisma migrate deploy",
+    "db:deploy:production": "node --env-file=.env.production-db node_modules/prisma/build/index.js migrate deploy",
+    "db:status:production": "node --env-file=.env.production-db node_modules/prisma/build/index.js migrate status",
+    "db:flag-default-passwords": "node --env-file=.env scripts/flag-default-passwords.mjs",
+    "db:flag-default-passwords:production": "node --env-file=.env.production-db scripts/flag-default-passwords.mjs",
+    "test:integration": "tsx tests/booking-api.integration.mts && tsx tests/staff-api.integration.mts && tsx tests/attendance-api.integration.mts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",
@@ -36,7 +42,7 @@
     "date-fns": "^4.4.0",
     "jose": "^6.2.12",
     "lucide-react": "^1.47.0",
-    "next": "16.3.5",
+    "next": "16.4.6",
     "pg": "^8.23.1",
     "prisma": "^6.19.0",
     "react": "19.2.8",
@@ -57,7 +63,7 @@
     "electron": "^44.4.5",
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "16.4.6",
     "jsdom": "^30.1.1",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.19.3",
@@ -91,5 +97,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     }
+  },
+  "overrides": {
+    "effect": "^3.22.5"
   }
 }

@@ -48,6 +48,8 @@ model User {
   staffType    StaffType? @relation(fields: [staffTypeId], references: [id], onDelete: Restrict)
   phone        String?
   sessionVersion Int    @default(0)
+  /// Set for temporary or known-default passwords; blocks the app until changed.
+  mustChangePassword Boolean @default(false)
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -219,6 +221,17 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@index([entity, entityId])
+}
+
+/// Failed sign-in counters shared by every server instance.
+/// key is "login-user:<username>", "login-ip:<ip>" or "staff-access:<userId>".
+model AuthThrottle {
+  key         String    @id
+  failures    Int
+  windowStart DateTime
+  lockedUntil DateTime?
+
+  @@index([windowStart])
 }
 
 model Setting {

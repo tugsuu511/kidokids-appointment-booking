@@ -4,15 +4,22 @@ export const timeSlots = Array.from({ length: 19 }, (_, index) => {
   return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
 });
 
-export function slotEndTime(startTime: string) {
+export const defaultSlotMinutes = 30;
+
+/** End of a booking that starts at startTime and lasts durationMinutes. */
+export function slotEndTime(startTime: string, durationMinutes = defaultSlotMinutes) {
   const [hours, minutes] = startTime.split(":").map(Number);
-  const totalMinutes = hours * 60 + minutes + 30;
+  const totalMinutes = Math.min(hours * 60 + minutes + durationMinutes, 23 * 60 + 59);
   return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
 }
 
 export function timeToMinutes(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
   return hours * 60 + minutes;
+}
+
+export function durationMinutes(startTime: string, endTime: string) {
+  return Math.max(1, timeToMinutes(endTime) - timeToMinutes(startTime));
 }
 
 export const slotStatusStyles: Record<string, string> = {

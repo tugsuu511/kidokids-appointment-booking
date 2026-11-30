@@ -22,8 +22,8 @@ export function LoginForm() {
   const form = useForm({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      username: "admin",
-      password: "Admin123!",
+      username: "",
+      password: "",
     },
   });
 

@@ -35,9 +35,22 @@ async function call(path: string, method = "GET", body?: object, cookie = "") {
   return { response, data, html, status: response.status, cookies: response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ") };
 }
 
+// Every password the registry sets is temporary. The change flow itself is
+// covered by booking-api.integration.mts; here the flag is checked and cleared.
+async function acceptTemporaryPassword(username: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { username } });
+  assert.equal(user.mustChangePassword, true, "a registry-set password must be changed at first sign-in");
+  await prisma.user.update({ where: { username }, data: { mustChangePassword: false } });
+}
+
 async function login(username: string, value = password) {
-  const result = await call("/api/auth/login", "POST", { username, password: value });
+  let result = await call("/api/auth/login", "POST", { username, password: value });
   assert.equal(result.status, 200, "fixture account can sign in");
+  if (result.data?.redirectTo === "/change-password") {
+    assert.equal((await call("/api/auth/session", "GET", undefined, result.cookies)).status, 401, "no access before the change");
+    await acceptTemporaryPassword(username);
+    result = await call("/api/auth/login", "POST", { username, password: value });
+  }
   return result.cookies;
 }
 
@@ -69,6 +82,7 @@ try {
   userIds.push(newNurse.data.member.userId);
   assert.equal(newNurse.data.member.role, "NURSE");
   assert.equal(newNurse.data.member.doctorId, null);
+  await acceptTemporaryPassword(`${prefix}_nurse`);
   const nurseLogin = await call("/api/auth/login", "POST", { username: `${prefix}_nurse`, password });
   assert.equal(nurseLogin.status, 200);
   assert.equal(nurseLogin.data.redirectTo, "/nurse");
@@ -111,7 +125,13 @@ try {
     assert.equal((await call("/api/appointments?date=2026-10-05", "GET", undefined, formerManagerSession)).status, 401);
     assert.equal((await call("/api/events/appointments", "GET", undefined, formerManagerSession)).status, 401);
     const timeout = setTimeout(() => streamController.abort(), 35_000);
-    try { assert.equal((await reader.read()).done, true, "an already open manager stream closes after nurse reassignment"); }
+    // The stream may still deliver its opening "retry"/"ready" frames first.
+    try {
+      let chunk = await reader.read();
+      while (!chunk.done) chunk = await reader.read();
+      assert.equal(chunk.done, true, "an already open manager stream closes after nurse reassignment");
+    }
+    catch (error) { assert.fail(`an already open manager stream closes after nurse reassignment (${error})`); }
     finally { clearTimeout(timeout); }
   } finally { streamController.abort(); }
   const restrictedLogin = await login(`${prefix}_nurse`);
@@ -237,6 +257,7 @@ try {
   await prisma.doctor.deleteMany({ where: { OR: [{ id: { in: doctorIds } }, { userId: { in: userIds } }] } });
   await prisma.attendance.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+  await prisma.authThrottle.deleteMany({ where: { key: { contains: prefix } } });
   await prisma.staffType.deleteMany({ where: { id: { in: typeIds } } });
   if (oldRegistryPassword) await prisma.setting.update({ where: { key: oldRegistryPassword.key }, data: { value: oldRegistryPassword.value } });
   else await prisma.setting.deleteMany({ where: { key: "staff_access_password_hash" } });

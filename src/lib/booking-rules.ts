@@ -47,10 +47,10 @@ export async function assertSlotBookable(tx: Prisma.TransactionClient, slot: {
 
   const [doctor, service] = await Promise.all([
     tx.doctor.findUnique({ where: { id: slot.doctorId }, select: { isActive: true } }),
-    slot.serviceId ? tx.service.findUnique({ where: { id: slot.serviceId }, select: { isActive: true } }) : null,
+    slot.serviceId ? tx.service.findUnique({ where: { id: slot.serviceId }, select: { isActive: true, department: { select: { isActive: true } } } }) : null,
   ]);
   if (!doctor?.isActive) throw new BookingRuleError("Сонгосон эмч олдсонгүй эсвэл идэвхгүй байна.");
-  if (slot.serviceId && !service?.isActive) throw new BookingRuleError("Сонгосон үйлчилгээ олдсонгүй эсвэл идэвхгүй байна.");
+  if (slot.serviceId && (!service?.isActive || !service.department.isActive)) throw new BookingRuleError("Сонгосон үйлчилгээ олдсонгүй эсвэл идэвхгүй байна.");
 
   const hours = await getWorkingHours(tx, slot.doctorId, slot.date);
   if (!isWithinWorkingHours(hours, slot.startTime, slot.endTime)) {

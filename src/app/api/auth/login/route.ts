@@ -3,25 +3,38 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import { assertAuthConfiguration, createSessionToken } from "@/lib/auth";
+import { assertAuthConfiguration, changePasswordPath, createSessionToken } from "@/lib/auth";
+import { clientIp, lockedForSeconds, lockedMessage, recordFailure, recordSuccess, throttlePolicies } from "@/lib/auth-throttle";
 import { roleHomePath } from "@/lib/permissions";
 import { startAttendance } from "@/lib/attendance-queries";
 
 const loginSchema = z.object({
-  username: z.string().trim().min(3),
-  password: z.string().min(6),
+  username: z.string().trim().min(3).max(100),
+  password: z.string().min(6).max(200),
 });
+
+// One message for every failure, so responses do not reveal which usernames exist.
+const invalidCredentials = "Хэрэглэгчийн нэр эсвэл нууц үг буруу байна.";
+// Compared when the user does not exist, so both paths take about as long.
+const dummyHash = bcrypt.hashSync("timing-equalizer-not-a-password", 10);
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const parsed = loginSchema.safeParse(body);
-
+    const parsed = loginSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
-      return NextResponse.json({ error: "Хэрэглэгчийн нэр болон нууц үг буруу байна." }, { status: 400 });
+      return NextResponse.json({ error: invalidCredentials }, { status: 400 });
     }
 
     const { username, password } = parsed.data;
+    const throttleKeys = [
+      { key: `login-user:${username.toLowerCase()}`, policy: throttlePolicies.user },
+      { key: `login-ip:${clientIp(request)}`, policy: throttlePolicies.ip },
+    ];
+    const locked = await lockedForSeconds(throttleKeys);
+    if (locked > 0) {
+      return NextResponse.json({ error: lockedMessage(locked) }, { status: 429, headers: { "Retry-After": String(locked) } });
+    }
+
     const user = await prisma.user.findUnique({
       where: { username },
       select: {
@@ -32,19 +45,19 @@ export async function POST(request: Request) {
         role: true,
         isActive: true,
         sessionVersion: true,
+        mustChangePassword: true,
       },
     });
 
-    if (!user || !user.isActive) {
-      return NextResponse.json({ error: "Бүртгэлгүй хэрэглэгч эсвэл идэвхгүй байна." }, { status: 401 });
-    }
-
-    const isValidPassword = await bcrypt.compare(password, user.passwordHash);
-    if (!isValidPassword) {
-      return NextResponse.json({ error: "Нууц үг буруу байна." }, { status: 401 });
+    const isValidPassword = await bcrypt.compare(password, user?.passwordHash ?? dummyHash);
+    if (!user || !user.isActive || !isValidPassword) {
+      await recordFailure(throttleKeys);
+      return NextResponse.json({ error: invalidCredentials }, { status: 401 });
     }
 
     assertAuthConfiguration();
+    // Only the account's counter resets; the client's IP counter keeps counting.
+    await recordSuccess(throttleKeys.slice(0, 1));
     const attendance = await startAttendance(user);
     const token = await createSessionToken({
       id: user.id,
@@ -55,7 +68,8 @@ export async function POST(request: Request) {
       attendanceId: attendance.id,
     });
 
-    const response = NextResponse.json({ success: true, redirectTo: roleHomePath(user.role) }, { status: 200 });
+    const redirectTo = user.mustChangePassword ? changePasswordPath : roleHomePath(user.role);
+    const response = NextResponse.json({ success: true, redirectTo }, { status: 200 });
     response.cookies.delete("staff-access");
     response.cookies.set("session", token, {
       httpOnly: true,

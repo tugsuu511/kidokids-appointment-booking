@@ -92,7 +92,8 @@ test("nurses can access their landing page and own attendance without the appoin
   const { view } = mount("NURSE", "/nurse");
   assert.equal(view.queryByRole("link", { name: "Хяналтын самбар" }), null);
   await testing.act(async () => {});
-  assert.equal(view.getAllByRole("link").length, 2);
+  assert.equal(view.getAllByRole("link").length, 3);
+  assert.ok(view.getByRole("link", { name: "Нууц үг солих" }));
   assert.ok(view.getByRole("link", { name: "Миний цагийн тайлан" }));
   assert.ok(view.getByRole("link", { name: "Сувилагчийн хэсэг" }));
   assert.equal(view.queryByRole("link", { name: "Цаг захиалга" }), null);

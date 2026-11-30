@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAppointmentDate, todayValue, type Appointment, type AppointmentStatusValue } from "@/lib/appointments";
 import { describeWorkingHours, isWithinWorkingHours, unrestrictedHours, type WorkingHours } from "@/lib/schedule";
-import { slotEndTime, timeSlots, timeToMinutes } from "@/lib/slots";
+import { durationMinutes, slotEndTime, timeSlots, timeToMinutes } from "@/lib/slots";
 
 type Option = { id: string; label: string };
 
@@ -93,6 +93,8 @@ export function RescheduleAppointmentDialog({ appointment, doctors, onClose, onD
 }
 
 function RescheduleForm({ appointment, doctors, onClose, onDone }: { appointment: Appointment; doctors: Option[]; onClose: () => void; onDone: (date: string) => void }) {
+  // The booking keeps its length when it moves.
+  const duration = durationMinutes(appointment.startTime, appointment.endTime);
   const [doctorId, setDoctorId] = useState(appointment.doctor.id);
   const [date, setDate] = useState(appointment.appointmentDate.slice(0, 10));
   const [startTime, setStartTime] = useState("");
@@ -125,11 +127,11 @@ function RescheduleForm({ appointment, doctors, onClose, onDone }: { appointment
 
   const isBooked = (time: string) => {
     const start = timeToMinutes(time);
-    const end = timeToMinutes(slotEndTime(time));
+    const end = timeToMinutes(slotEndTime(time, duration));
     return others.some((slot) => timeToMinutes(slot.startTime) < end && timeToMinutes(slot.endTime) > start);
   };
   const isCurrent = (time: string) => doctorId === appointment.doctor.id && date === appointment.appointmentDate.slice(0, 10) && time === appointment.startTime;
-  const isUnavailable = (time: string) => isBooked(time) || isCurrent(time) || !isWithinWorkingHours(hours, time, slotEndTime(time));
+  const isUnavailable = (time: string) => isBooked(time) || isCurrent(time) || !isWithinWorkingHours(hours, time, slotEndTime(time, duration));
   const ready = Boolean(current && !current.error);
   const selected = ready && startTime && !isUnavailable(startTime) ? startTime : "";
 
@@ -141,7 +143,7 @@ function RescheduleForm({ appointment, doctors, onClose, onDone }: { appointment
       const response = await fetch("/api/appointments", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reschedule", id: appointment.id, doctorId, appointmentDate: date, startTime: selected, endTime: slotEndTime(selected) }),
+        body: JSON.stringify({ action: "reschedule", id: appointment.id, doctorId, appointmentDate: date, startTime: selected, endTime: slotEndTime(selected, duration) }),
       });
       const data = await response.json();
       if (!response.ok) {

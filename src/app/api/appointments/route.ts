@@ -86,8 +86,11 @@ export async function GET(request: Request) {
 
   try {
     if (user.role === "DOCTOR") {
-      const appointments = await getDailyAppointments(parsed.data.date, currentDoctor!.id);
-      return NextResponse.json({ appointments }, { headers: { "Cache-Control": "no-store" } });
+      const [appointments, workingHours] = await Promise.all([
+        getDailyAppointments(parsed.data.date, currentDoctor!.id),
+        getWorkingHours(prisma, currentDoctor!.id, parsed.data.date),
+      ]);
+      return NextResponse.json({ appointments, workingHours }, { headers: { "Cache-Control": "no-store" } });
     }
 
     if (!doctorId) {

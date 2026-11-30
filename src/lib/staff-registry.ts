@@ -83,7 +83,7 @@ export async function createStaff(actor: SessionUser, data: z.infer<typeof creat
     if (type.role === "DOCTOR" && data.phone.length < 3) throw new StaffRegistryError("Эмчийн утасны дугаарыг оруулна уу.", 400);
     const user = await tx.user.create({
       data: {
-        fullName: data.fullName, username: data.username, passwordHash, phone: data.phone || null,
+        fullName: data.fullName, username: data.username, passwordHash, mustChangePassword: true, phone: data.phone || null,
         ...type, isActive: data.isActive,
         ...(type.role === "DOCTOR" ? { doctor: { create: { fullName: data.fullName, phone: data.phone, room: data.room || null, isActive: data.isActive } } } : {}),
       }, select: userSelect,
@@ -129,8 +129,8 @@ export async function updateStaff(actor: SessionUser, data: z.infer<typeof updat
 
     const revokeSessions = user && (passwordHash || (data.username !== undefined && data.username !== user.username) || type.role !== user.role || type.staffTypeId !== user.staffTypeId || isActive !== user.isActive);
     const account = user
-      ? await tx.user.update({ where: { id: user.id }, data: { fullName, phone: phone || null, ...type, isActive, ...(data.username ? { username: data.username } : {}), ...(passwordHash ? { passwordHash } : {}), ...(revokeSessions ? { sessionVersion: { increment: 1 } } : {}) }, select: { id: true } })
-      : await tx.user.create({ data: { fullName, phone: phone || null, username: data.username!, passwordHash: passwordHash!, ...type, isActive }, select: { id: true } });
+      ? await tx.user.update({ where: { id: user.id }, data: { fullName, phone: phone || null, ...type, isActive, ...(data.username ? { username: data.username } : {}), ...(passwordHash ? { passwordHash, mustChangePassword: true } : {}), ...(revokeSessions ? { sessionVersion: { increment: 1 } } : {}) }, select: { id: true } })
+      : await tx.user.create({ data: { fullName, phone: phone || null, username: data.username!, passwordHash: passwordHash!, mustChangePassword: true, ...type, isActive }, select: { id: true } });
     if (doctor) {
       // Keep clinical history attached when a doctor moves to another role.
       await tx.doctor.update({ where: { id: doctor.id }, data: { userId: account.id, fullName, phone, room, isActive: type.role === "DOCTOR" && isActive } });

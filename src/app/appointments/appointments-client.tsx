@@ -9,13 +9,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAppointmentDate, statusLabels, type Appointment, type AppointmentStatusValue } from "@/lib/appointments";
 import { describeWorkingHours, isWithinWorkingHours, unrestrictedHours, type WorkingHours } from "@/lib/schedule";
-import { slotEndTime, slotStatusStyles, timeSlots, timeToMinutes } from "@/lib/slots";
+import { defaultSlotMinutes, slotEndTime, slotStatusStyles, timeSlots, timeToMinutes } from "@/lib/slots";
 
 type Option = { id: string; label: string };
+type ServiceOption = Option & { durationMin?: number };
 type SlotAppointment = { startTime: string; endTime: string; status: AppointmentStatusValue };
 type Availability = { key: string; slots: SlotAppointment[]; workingHours: WorkingHours; error: string };
 
-export function AppointmentsClient({ initialDate, initialAppointments, doctors, services }: { initialDate: string; initialAppointments: Appointment[]; doctors: Option[]; services: Option[] }) {
+export function AppointmentsClient({ initialDate, initialAppointments, doctors, services }: { initialDate: string; initialAppointments: Appointment[]; doctors: Option[]; services: ServiceOption[] }) {
   const [appointments, setAppointments] = useState(initialAppointments);
   const [isOpen, setIsOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -28,6 +29,8 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
   const [listRefreshVersion, setListRefreshVersion] = useState(0);
   const [doctorId, setDoctorId] = useState(doctors[0]?.id ?? "");
   const [startTime, setStartTime] = useState("08:30");
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? "");
+  const duration = services.find((service) => service.id === serviceId)?.durationMin ?? defaultSlotMinutes;
   const availabilityKey = `${doctorId}:${date}:${availabilityVersion}`;
   const currentAvailability = availability?.key === availabilityKey ? availability : null;
   const availabilityError = currentAvailability?.error ?? "";
@@ -103,7 +106,7 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
 
   const getTimeAppointment = (time: string) => {
     const slotStart = timeToMinutes(time);
-    const slotEnd = timeToMinutes(slotEndTime(time));
+    const slotEnd = timeToMinutes(slotEndTime(time, duration));
     const overlapping = slotAppointments.filter((appointment) => timeToMinutes(appointment.startTime) < slotEnd && timeToMinutes(appointment.endTime) > slotStart);
     // An active booking takes precedence over cancelled bookings at the same time.
     return overlapping.find((appointment) => !["CANCELLED", "NO_SHOW"].includes(appointment.status)) ?? overlapping[0];
@@ -113,7 +116,7 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
     return Boolean(appointment && !["CANCELLED", "NO_SHOW"].includes(appointment.status));
   };
 
-  const isOutsideHours = (time: string) => !isWithinWorkingHours(workingHours, time, slotEndTime(time));
+  const isOutsideHours = (time: string) => !isWithinWorkingHours(workingHours, time, slotEndTime(time, duration));
   const isTimeUnavailable = (time: string) => isTimeBooked(time) || isOutsideHours(time);
 
   const selectedStartTime = isTimeUnavailable(startTime) ? (timeSlots.find((time) => !isTimeUnavailable(time)) ?? "") : startTime;
@@ -128,12 +131,12 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
         <label className="text-sm font-medium text-slate-700">Регистрийн дугаар<Input name="patientRegisterNo" placeholder="Жишээ: АА00112233" autoComplete="off" className="mt-2" /></label>
         <label className="text-sm font-medium text-slate-700">Хүйс<select name="patientGender" defaultValue="" className="mt-2 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"><option value="">Сонгох</option><option value="MALE">Эрэгтэй</option><option value="FEMALE">Эмэгтэй</option><option value="OTHER">Бусад</option></select></label>
         <label className="text-sm font-medium text-slate-700">Эмч<select name="doctorId" value={doctorId} onChange={(event) => setDoctorId(event.target.value)} required className="mt-2 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">{doctors.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-        <label className="text-sm font-medium text-slate-700">Үйлчилгээ<select name="serviceId" required className="mt-2 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">{services.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
+        <label className="text-sm font-medium text-slate-700">Үйлчилгээ<select name="serviceId" value={serviceId} onChange={(event) => setServiceId(event.target.value)} required className="mt-2 h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">{services.map((item) => <option key={item.id} value={item.id}>{item.label}{item.durationMin ? ` · ${item.durationMin} мин` : ""}</option>)}</select></label>
         <label className="text-sm font-medium text-slate-700">Огноо<Input name="appointmentDate" type="date" value={date} onChange={(event) => setDate(event.target.value)} required className="mt-2" /></label>
         <fieldset className="md:col-span-2 xl:col-span-4">
           <legend className="text-sm font-medium text-slate-700">Цаг {isAvailabilityLoading ? <span className="ml-2 text-xs font-normal text-slate-500">Шалгаж байна...</span> : isAvailabilityReady && workingHours.configured ? <span className="ml-2 text-xs font-normal text-slate-500">Ажлын цаг: {describeWorkingHours(workingHours)}</span> : null}</legend>
           <input type="hidden" name="startTime" value={selectedStartTime} />
-          <input type="hidden" name="endTime" value={selectedStartTime ? slotEndTime(selectedStartTime) : ""} />
+          <input type="hidden" name="endTime" value={selectedStartTime ? slotEndTime(selectedStartTime, duration) : ""} />
           {isAvailabilityReady && !selectedStartTime ? <p className="mt-2 text-sm text-amber-700">{workingHours.configured && workingHours.windows.length === 0 ? "Эмч энэ өдөр ажиллахгүй. Өөр өдөр сонгоно уу." : "Энэ өдөр сул цаг алга."}</p> : null}
           {availabilityError ? <div role="alert" className="mt-2 flex items-center gap-2 text-sm text-red-600"><p>{availabilityError} Цагийг дахин шалгана уу.</p><Button type="button" variant="outline" size="sm" onClick={() => setAvailabilityVersion((version) => version + 1)}>Дахин шалгах</Button></div> : null}
           <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 xl:grid-cols-10">

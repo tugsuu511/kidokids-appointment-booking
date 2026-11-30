@@ -12,8 +12,8 @@ export default async function AppointmentsPage() {
   const [appointments, doctors, services] = await Promise.all([
     getDailyAppointments(initialDate),
     prisma.doctor.findMany({ where: { isActive: true }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true } }),
-    prisma.service.findMany({ where: { isActive: true, name: { not: "Дархлаажуулалтын зөвлөгөө" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.service.findMany({ where: { isActive: true, department: { isActive: true }, name: { not: "Дархлаажуулалтын зөвлөгөө" } }, orderBy: { name: "asc" }, select: { id: true, name: true, durationMin: true } }),
   ]);
 
-  return <AppointmentsClient initialDate={initialDate} initialAppointments={appointments} doctors={doctors.map((doctor) => ({ id: doctor.id, label: doctor.fullName }))} services={services.map((service) => ({ id: service.id, label: service.name }))} />;
+  return <AppointmentsClient initialDate={initialDate} initialAppointments={appointments} doctors={doctors.map((doctor) => ({ id: doctor.id, label: doctor.fullName }))} services={services.map((service) => ({ id: service.id, label: service.name, durationMin: service.durationMin }))} />;
 }
