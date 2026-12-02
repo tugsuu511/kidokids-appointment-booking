@@ -1,13 +1,14 @@
 "use client";
 
-import { Search, UsersRound } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, Search, UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { PatientDetailsDialog } from "@/components/patients/patient-details-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAppointmentDate } from "@/lib/appointments";
-import type { PatientsPage } from "@/lib/patients";
+import { formatAge, type PatientsPage } from "@/lib/patients";
 
 type PageItem = number | "start-ellipsis" | "end-ellipsis";
 
@@ -68,16 +69,16 @@ export function PatientsClient({ initialResult }: { initialResult: PatientsPage 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Үйлчлүүлэгчийн жагсаалт">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[920px] text-left text-sm" aria-busy={loading}>
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Нэр</th><th className="px-4 py-3">РД</th><th className="px-4 py-3">Утас</th><th className="px-4 py-3">Үзлэг</th><th className="px-4 py-3">Сүүлийн үзлэг</th><th className="px-4 py-3 text-right">Үйлдэл</th></tr></thead>
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Нэр</th><th className="px-4 py-3">РД</th><th className="px-4 py-3">Утас</th><th className="px-4 py-3">Үзлэг</th><th className="px-4 py-3">Сүүлийн үзлэг</th><th className="sticky right-0 bg-slate-50 px-4 py-3 text-right">Үйлдэл</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {result.patients.map((patient) => (
                 <tr key={patient.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-slate-900">{patient.lastName} {patient.firstName}</td>
+                  <td className="px-4 py-3"><span className="font-medium text-slate-900">{patient.lastName} {patient.firstName}</span>{formatAge(patient.birthDate) ? <span className="block text-xs text-slate-500">{formatAge(patient.birthDate)}</span> : null}</td>
                   <td className="px-4 py-3 text-slate-700">{patient.registerNo || "—"}</td>
                   <td className="px-4 py-3 text-slate-700">{patient.phone || "—"}</td>
                   <td className="px-4 py-3 text-slate-700">{patient.appointmentCount}</td>
                   <td className="px-4 py-3 text-slate-700">{patient.lastAppointmentAt ? formatAppointmentDate(patient.lastAppointmentAt) : "—"}</td>
-                  <td className="px-4 py-3 text-right"><PatientDetailsDialog patientId={patient.id} triggerLabel="Нээх" /></td>
+                  <td className="sticky right-0 bg-white px-4 py-3 text-right"><div className="flex justify-end gap-2"><Button asChild size="sm"><Link href={`/appointments?patientId=${encodeURIComponent(patient.id)}`}><CalendarPlus className="h-4 w-4" />Цаг захиалах</Link></Button><PatientDetailsDialog patientId={patient.id} triggerLabel="Нээх" /></div></td>
                 </tr>
               ))}
               {!loading && result.patients.length === 0 ? <tr><td colSpan={6} className="px-4 py-12 text-center text-slate-500">Үйлчлүүлэгч олдсонгүй.</td></tr> : null}

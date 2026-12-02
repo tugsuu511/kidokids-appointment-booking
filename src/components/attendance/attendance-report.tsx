@@ -11,8 +11,8 @@ type Report = Awaited<ReturnType<typeof getAttendanceReport>>;
 const fieldClass = "rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const cellClass = "px-4 py-3 text-left";
 
-export function AttendanceReport({ isAdmin, defaults, checkoutError, hasAttendance }: {
-  isAdmin: boolean; defaults: { from: string; to: string }; checkoutError: boolean; hasAttendance: boolean;
+export function AttendanceReport({ isAdmin, defaults }: {
+  isAdmin: boolean; defaults: { from: string; to: string };
 }) {
   const initialRange = isAdmin ? attendanceMonthRange(defaults.from.slice(0, 7)) ?? defaults : defaults;
   const [month, setMonth] = useState(defaults.from.slice(0, 7));
@@ -74,16 +74,14 @@ export function AttendanceReport({ isAdmin, defaults, checkoutError, hasAttendan
   const employees = report?.employees ?? [];
   const names = new Map(employees.map((employee) => [employee.id, employee.fullName]));
   const totals = report?.summary.reduce((sum, row) => ({
-    durationMs: sum.durationMs + row.durationMs, completed: sum.completed + row.completed, incomplete: sum.incomplete + row.incomplete,
-  }), { durationMs: 0, completed: 0, incomplete: 0 });
+    durationMs: sum.durationMs + row.durationMs, completed: sum.completed + row.completed, ongoing: sum.ongoing + row.ongoing, missed: sum.missed + row.missed,
+  }), { durationMs: 0, completed: 0, ongoing: 0, missed: 0 });
   const selectedMonthLabel = `${filters.from.slice(0, 4)} оны ${Number(filters.from.slice(5, 7))} сар`;
 
   return <div className="space-y-6">
     <div>
       <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-900"><Clock3 className="h-6 w-6 text-sky-600" />{isAdmin ? "Ажилчдын цагийн тайлан" : "Миний цагийн тайлан"}</h1>
     </div>
-    {checkoutError ? <p role="alert" className="rounded-lg bg-red-50 p-4 text-red-700">Гарсан цагийг хадгалж чадсангүй. Дахин «Гарах» товч дарна уу.</p> : null}
-    {!hasAttendance ? <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">Энэ нэвтрэлтэд цагийн бүртгэл эхлээгүй байна. Гараад дахин нэвтэрч цагийн бүртгэлээ эхлүүлнэ үү.</p> : null}
     <form onSubmit={apply} className="flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       {isAdmin ? <label className="grid gap-1 text-sm font-medium">Ажилтан<select aria-label="Ажилтан" value={draft.userId} onChange={(e) => setDraft({ ...draft, userId: e.target.value })} className={`${fieldClass} max-w-80`}>
         <option value="">Бүх ажилтан</option>
@@ -108,16 +106,16 @@ export function AttendanceReport({ isAdmin, defaults, checkoutError, hasAttendan
       {isAdmin ? <div className="rounded-xl border border-sky-100 bg-sky-50 px-5 py-4">
         <h2 className="font-semibold text-sky-950">{filters.userId ? names.get(filters.userId) : "Бүх ажилтан"} · {selectedMonthLabel}</h2>
       </div> : null}
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[["Нийт бүртгэгдсэн хугацаа", formatAttendanceDuration(totals.durationMs)], ["Дууссан бүртгэл", totals.completed], ["Гарсан цаггүй бүртгэл", totals.incomplete]].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-sky-900">{value}</p></div>)}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[["Нийт бүртгэгдсэн хугацаа", formatAttendanceDuration(totals.durationMs)], ["Дууссан бүртгэл", totals.completed], ["Үргэлжилж буй", totals.ongoing], ["Гаралт бүртгээгүй", totals.missed]].map(([label, value]) => <div key={label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-sky-900">{value}</p></div>)}
       </div>
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <h2 className="border-b border-slate-200 px-4 py-4 font-semibold">{isAdmin ? "Ажилтан тус бүрийн нэгтгэл" : "Миний нэгтгэл"}</h2>
         <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-sm">
-          <thead className="bg-slate-50 text-slate-600"><tr>{["Ажилтан", "Нэвтэрсэн өдөр", "Дууссан", "Гарсан цаггүй", "Нийт хугацаа"].map((label) => <th key={label} scope="col" className={cellClass}>{label}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-slate-600"><tr>{["Ажилтан", "Ажилласан өдөр", "Дууссан", "Үргэлжилж буй", "Гаралт бүртгээгүй", "Нийт хугацаа"].map((label) => <th key={label} scope="col" className={cellClass}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{employees.filter((employee) => !filters.userId || employee.id === filters.userId).map((employee) => {
             const row = report.summary.find((summary) => summary.userId === employee.id);
-            return <tr key={employee.id}><th scope="row" className={`${cellClass} font-medium`}>{employee.fullName}<span className="ml-2 font-normal text-slate-500">{roleLabels[employee.role]}</span></th><td className={cellClass}>{row?.days ?? 0}</td><td className={cellClass}>{row?.completed ?? 0}</td><td className={cellClass}>{row?.incomplete ?? 0}</td><td className={cellClass}>{formatAttendanceDuration(row?.durationMs ?? 0)}</td></tr>;
+            return <tr key={employee.id}><th scope="row" className={`${cellClass} font-medium`}>{employee.fullName}<span className="ml-2 font-normal text-slate-500">{roleLabels[employee.role]}</span></th><td className={cellClass}>{row?.days ?? 0}</td><td className={cellClass}>{row?.completed ?? 0}</td><td className={cellClass}>{row?.ongoing ?? 0}</td><td className={cellClass}>{row?.missed ?? 0}</td><td className={cellClass}>{formatAttendanceDuration(row?.durationMs ?? 0)}</td></tr>;
           })}</tbody>
         </table></div>
       </section>

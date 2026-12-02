@@ -6,7 +6,6 @@ import { prisma } from "@/lib/prisma";
 import { assertAuthConfiguration, changePasswordPath, createSessionToken } from "@/lib/auth";
 import { clientIp, lockedForSeconds, lockedMessage, recordFailure, recordSuccess, throttlePolicies } from "@/lib/auth-throttle";
 import { roleHomePath } from "@/lib/permissions";
-import { startAttendance } from "@/lib/attendance-queries";
 
 const loginSchema = z.object({
   username: z.string().trim().min(3).max(100),
@@ -18,11 +17,35 @@ const invalidCredentials = "Хэрэглэгчийн нэр эсвэл нууц 
 // Compared when the user does not exist, so both paths take about as long.
 const dummyHash = bcrypt.hashSync("timing-equalizer-not-a-password", 10);
 
+// A native form post happens when the button is pressed before the page has
+// hydrated. It must never fall back to GET, which would put the password in the
+// URL and server logs, so such posts are accepted here and answered with redirects.
+function isFormPost(request: Request) {
+  const type = request.headers.get("content-type") ?? "";
+  return type.includes("application/x-www-form-urlencoded") || type.includes("multipart/form-data");
+}
+
+async function readBody(request: Request, formPost: boolean) {
+  if (!formPost) return request.json().catch(() => null);
+  const form = await request.formData().catch(() => null);
+  return form ? { username: form.get("username"), password: form.get("password") } : null;
+}
+
+function formRedirect(request: Request, path: string) {
+  return NextResponse.redirect(new URL(path, request.url), 303);
+}
+
 export async function POST(request: Request) {
+  const formPost = isFormPost(request);
+  const fail = (error: string, status: number, headers?: Record<string, string>) =>
+    formPost
+      ? formRedirect(request, `/login?error=${status === 429 ? "locked" : status === 500 ? "server" : "invalid"}`)
+      : NextResponse.json({ error }, { status, headers });
+
   try {
-    const parsed = loginSchema.safeParse(await request.json().catch(() => null));
+    const parsed = loginSchema.safeParse(await readBody(request, formPost));
     if (!parsed.success) {
-      return NextResponse.json({ error: invalidCredentials }, { status: 400 });
+      return fail(invalidCredentials, 400);
     }
 
     const { username, password } = parsed.data;
@@ -32,7 +55,7 @@ export async function POST(request: Request) {
     ];
     const locked = await lockedForSeconds(throttleKeys);
     if (locked > 0) {
-      return NextResponse.json({ error: lockedMessage(locked) }, { status: 429, headers: { "Retry-After": String(locked) } });
+      return fail(lockedMessage(locked), 429, { "Retry-After": String(locked) });
     }
 
     const user = await prisma.user.findUnique({
@@ -52,24 +75,24 @@ export async function POST(request: Request) {
     const isValidPassword = await bcrypt.compare(password, user?.passwordHash ?? dummyHash);
     if (!user || !user.isActive || !isValidPassword) {
       await recordFailure(throttleKeys);
-      return NextResponse.json({ error: invalidCredentials }, { status: 401 });
+      return fail(invalidCredentials, 401);
     }
 
     assertAuthConfiguration();
     // Only the account's counter resets; the client's IP counter keeps counting.
     await recordSuccess(throttleKeys.slice(0, 1));
-    const attendance = await startAttendance(user);
     const token = await createSessionToken({
       id: user.id,
       username: user.username,
       fullName: user.fullName,
       role: user.role,
       sessionVersion: user.sessionVersion,
-      attendanceId: attendance.id,
     });
 
     const redirectTo = user.mustChangePassword ? changePasswordPath : roleHomePath(user.role);
-    const response = NextResponse.json({ success: true, redirectTo }, { status: 200 });
+    const response = formPost
+      ? formRedirect(request, redirectTo)
+      : NextResponse.json({ success: true, redirectTo }, { status: 200 });
     response.cookies.delete("staff-access");
     response.cookies.set("session", token, {
       httpOnly: true,
@@ -82,6 +105,6 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("Login failed:", error);
-    return NextResponse.json({ error: "Нэвтрэх үед алдаа гарлаа." }, { status: 500 });
+    return fail("Нэвтрэх үед алдаа гарлаа. Хэсэг хүлээгээд дахин оролдоно уу.", 500);
   }
 }

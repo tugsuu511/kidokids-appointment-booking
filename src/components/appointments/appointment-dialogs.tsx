@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatAppointmentDate, todayValue, type Appointment, type AppointmentStatusValue } from "@/lib/appointments";
 import { describeWorkingHours, isWithinWorkingHours, unrestrictedHours, type WorkingHours } from "@/lib/schedule";
-import { durationMinutes, slotEndTime, timeSlots, timeToMinutes } from "@/lib/slots";
+import { durationMinutes, slotEndTime, slotsForHours, timeToMinutes } from "@/lib/slots";
 
 type Option = { id: string; label: string };
 
@@ -175,12 +175,12 @@ function RescheduleForm({ appointment, doctors, onClose, onDone }: { appointment
         <legend className="text-sm font-medium text-slate-700">Шинэ цаг {!current ? <span className="ml-2 text-xs font-normal text-slate-500">Шалгаж байна...</span> : hours.configured ? <span className="ml-2 text-xs font-normal text-slate-500">Ажлын цаг: {describeWorkingHours(hours)}</span> : null}</legend>
         {current?.error ? <p role="alert" className="mt-2 text-sm text-red-600">{current.error}</p> : null}
         <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-6">
-          {timeSlots.map((time) => {
+          {slotsForHours(hours).map((time) => {
             const unavailable = isUnavailable(time);
             return (
               <button key={time} type="button" disabled={!ready || unavailable || saving} onClick={() => setStartTime(time)} aria-pressed={selected === time}
                 aria-label={isCurrent(time) ? `${time} одоогийн цаг` : unavailable ? `${time} боломжгүй` : `${time} сонгох`}
-                className={`h-10 rounded-md border px-2 text-sm font-medium ${selected === time ? "border-cyan-600 bg-cyan-600 text-white" : unavailable || !ready ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400" : "border-slate-300 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50"}`}>
+                className={`h-10 rounded-md border px-2 text-sm font-medium ${selected === time ? "border-cyan-700 bg-cyan-700 text-white" : unavailable || !ready ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400" : "border-slate-300 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50"}`}>
                 {time}
               </button>
             );

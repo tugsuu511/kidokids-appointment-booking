@@ -1,10 +1,12 @@
 import { requireAuth } from "@/lib/auth";
 import { attendanceDefaults } from "@/lib/attendance";
 import { AttendanceReport } from "@/components/attendance/attendance-report";
+import { ShiftControl } from "@/components/attendance/shift-control";
 
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ checkoutError?: string }> }) {
+export default async function AttendancePage() {
   const user = await requireAuth();
-  const params = await searchParams;
-  return <AttendanceReport isAdmin={user.role === "ADMIN"} defaults={attendanceDefaults()}
-    checkoutError={params.checkoutError === "1"} hasAttendance={Boolean(user.attendanceId)} />;
+  return <div className="space-y-6">
+    <ShiftControl variant="card" />
+    <AttendanceReport isAdmin={user.role === "ADMIN"} defaults={attendanceDefaults()} />
+  </div>;
 }

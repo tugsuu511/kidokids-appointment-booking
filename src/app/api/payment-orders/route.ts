@@ -77,8 +77,8 @@ export async function PATCH(request: Request) {
       return { paymentOrder, changed: changed.count === 1 };
     });
 
-    if (!result) return NextResponse.json({ error: "Төлбөрийн даалгавар олдсонгүй." }, { status: 404 });
-    if (!result.paymentOrder) return NextResponse.json({ error: "Төлбөрийн даалгавар олдсонгүй." }, { status: 404 });
+    if (!result) return NextResponse.json({ error: "Төлбөр олдсонгүй. Жагсаалтаа шинэчилнэ үү." }, { status: 404 });
+    if (!result.paymentOrder) return NextResponse.json({ error: "Төлбөр олдсонгүй. Жагсаалтаа шинэчилнэ үү." }, { status: 404 });
     if (!result.changed && result.paymentOrder.status !== PaymentOrderStatus.PAID) {
       return NextResponse.json({ error: "Цуцлагдсан төлбөрийг төлөгдсөн болгох боломжгүй." }, { status: 409 });
     }

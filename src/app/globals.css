@@ -11,11 +11,10 @@
   --font-sans: var(--font-roboto);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* The UI is light-only (white cards everywhere). A dark override here turned
+   body text near-white on those cards on Windows machines set to dark mode. */
+:root {
+  color-scheme: light;
 }
 
 body {

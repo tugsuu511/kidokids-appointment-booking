@@ -98,10 +98,10 @@ test("rescheduling hides out-of-hours and taken slots and sends the new time", a
   })));
 
   const slot = (name: string) => view.getByRole("button", { name }) as HTMLButtonElement;
-  assert.equal(slot("08:30 боломжгүй").disabled, true, "before working hours");
+  assert.equal(view.queryByRole("button", { name: /^08:30/ }), null, "times before working hours are not offered");
   assert.equal(slot("09:00 одоогийн цаг").disabled, true);
   assert.equal(slot("10:00 боломжгүй").disabled, true, "another booking");
-  assert.equal(slot("12:00 боломжгүй").disabled, true, "after working hours");
+  assert.equal(view.queryByRole("button", { name: /^12:00/ }), null, "times after working hours are not offered");
   testing.fireEvent.click(slot("11:30 сонгох"));
   const submit = view.getByRole("button", { name: "Шилжүүлэх" }) as HTMLButtonElement;
   assert.equal(submit.disabled, false);

@@ -70,3 +70,18 @@ export function calculateAge(birthDate: string | null | undefined, onDate = new 
   if (!hasHadBirthday) age -= 1;
   return age >= 0 && age <= 150 ? age : null;
 }
+
+/** A child's age the way pediatric staff say it: "3 нас 4 сар", or "8 сар" under one year. */
+export function formatAge(birthDate: string | null | undefined, onDate = new Date()) {
+  if (!birthDate) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(birthDate);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  let months = (onDate.getFullYear() - year) * 12 + (onDate.getMonth() + 1 - month);
+  if (onDate.getDate() < day) months -= 1;
+  if (months < 0 || months > 150 * 12) return null;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  if (years === 0) return months === 0 ? "1 сар хүрээгүй" : `${rest} сар`;
+  return rest ? `${years} нас ${rest} сар` : `${years} нас`;
+}

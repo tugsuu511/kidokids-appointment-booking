@@ -17,6 +17,8 @@ export type Appointment = {
   endTime: string;
   status: AppointmentStatusValue;
   cancellationReason?: string | null;
+  /** Symptoms or complaint recorded when the visit was booked. */
+  notes?: string | null;
   patient: {
     id: string;
     registerNo: string | null;

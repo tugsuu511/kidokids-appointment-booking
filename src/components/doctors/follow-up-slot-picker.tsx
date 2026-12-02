@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { todayValue, type AppointmentStatusValue } from "@/lib/appointments";
 import { describeWorkingHours, isWithinWorkingHours, unrestrictedHours, type WorkingHours } from "@/lib/schedule";
-import { defaultSlotMinutes, slotEndTime, timeSlots, timeToMinutes } from "@/lib/slots";
+import { defaultSlotMinutes, slotEndTime, slotsForHours, timeToMinutes } from "@/lib/slots";
 
 type Slot = { startTime: string; endTime: string; status: AppointmentStatusValue };
 type Availability = { key: string; slots: Slot[]; workingHours: WorkingHours; error: string };
@@ -50,7 +50,7 @@ export function FollowUpSlotPicker({ initialDate, durationMinutes = defaultSlotM
   const isPast = (time: string) => date === todayValue() && time <= currentTime();
   const isUnavailable = (time: string) => isBooked(time) || isPast(time) || !isWithinWorkingHours(hours, time, slotEndTime(time, durationMinutes));
   const selected = ready && startTime && !isUnavailable(startTime) ? startTime : "";
-  const anyFree = ready && timeSlots.some((time) => !isUnavailable(time));
+  const anyFree = ready && slotsForHours(hours).some((time) => !isUnavailable(time));
 
   return (
     <div className="space-y-3 rounded-lg bg-slate-50 p-4">
@@ -68,12 +68,12 @@ export function FollowUpSlotPicker({ initialDate, durationMinutes = defaultSlotM
       ) : null}
       {ready && !anyFree ? <p className="text-sm text-amber-700">{hours.configured && hours.windows.length === 0 ? "Энэ өдөр ажиллахгүй. Өөр өдөр сонгоно уу." : "Энэ өдөр сул цаг алга."}</p> : null}
       <div className="grid grid-cols-4 gap-2 sm:grid-cols-6" role="group" aria-label="Давтан үзлэгийн цаг">
-        {timeSlots.map((time) => {
+        {slotsForHours(hours).map((time) => {
           const unavailable = isUnavailable(time);
           return (
             <button key={time} type="button" disabled={!ready || unavailable} onClick={() => setStartTime(time)} aria-pressed={selected === time}
               aria-label={unavailable ? `${time} боломжгүй` : `${time} сонгох`}
-              className={`h-9 rounded-md border px-2 text-sm font-medium ${selected === time ? "border-cyan-600 bg-cyan-600 text-white" : unavailable || !ready ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400" : "border-slate-300 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50"}`}>
+              className={`h-9 rounded-md border px-2 text-sm font-medium ${selected === time ? "border-cyan-700 bg-cyan-700 text-white" : unavailable || !ready ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400" : "border-slate-300 bg-white text-slate-700 hover:border-cyan-400 hover:bg-cyan-50"}`}>
               {time}
             </button>
           );

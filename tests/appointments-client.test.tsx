@@ -74,6 +74,9 @@ function mockAvailability() {
   return requests;
 }
 
+/** Labels of required fields end with a visual "*" marker. */
+const field = (name: string) => new RegExp(String.raw`^${name}\s*\*?$`);
+
 function mount(initialAppointments = [appointment]) {
   const view = testing.render(<AppointmentsClient
     initialDate="2026-09-28"
@@ -82,7 +85,10 @@ function mount(initialAppointments = [appointment]) {
     services={[{ id: "service", label: "Хүүхдийн эмчийн үзлэг" }]}
   />);
   testing.fireEvent.click(view.getByRole("button", { name: "Шинэ захиалга" }));
-  testing.fireEvent.change(view.getByLabelText("Огноо"), { target: { value: "2026-09-28" } });
+  testing.fireEvent.click(view.getByRole("button", { name: "Шинэ хүүхэд бүртгэх" }));
+  testing.fireEvent.change(view.getByLabelText(field("Эцэг эхийн утас")), { target: { value: "99112233" } });
+  testing.fireEvent.change(view.getByLabelText(field("Эмч")), { target: { value: "doctor-uran" } });
+  testing.fireEvent.change(view.getByLabelText(field("Огноо")), { target: { value: "2026-09-28" } });
   return view;
 }
 
@@ -126,6 +132,8 @@ test("failed availability never unlocks booked slots or submit, and retry recove
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: slots })));
   assert.equal((view.getByRole("button", { name: "09:00 захиалагдсан" }) as HTMLButtonElement).disabled, true);
   assert.equal((view.getByRole("button", { name: "09:30 сонгох" }) as HTMLButtonElement).disabled, false);
+  assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, true, "a time must be chosen by hand");
+  testing.fireEvent.click(view.getByRole("button", { name: "09:30 сонгох" }));
   assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, false);
 });
 
@@ -133,14 +141,14 @@ test("changing doctor/date blocks submission and ignores previous selection's la
   const requests = mockAvailability();
   const view = mount();
   const oldDoctorRequest = requests.at(-1)!;
-  testing.fireEvent.change(view.getByLabelText("Эмч"), { target: { value: "other-doctor" } });
+  testing.fireEvent.change(view.getByLabelText(field("Эмч")), { target: { value: "other-doctor" } });
   assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, true);
   assert.equal(oldDoctorRequest.signal?.aborted, true);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
   await testing.act(async () => oldDoctorRequest.resolve(Response.json({ appointments: slots })));
   assert.equal((view.getByRole("button", { name: "09:00 сонгох" }) as HTMLButtonElement).disabled, false);
 
-  testing.fireEvent.change(view.getByLabelText("Огноо"), { target: { value: "2026-09-29" } });
+  testing.fireEvent.change(view.getByLabelText(field("Огноо")), { target: { value: "2026-09-29" } });
   assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, true);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [{ startTime: "09:15", endTime: "09:45", status: "BOOKED" }] })));
   assert.equal((view.getByRole("button", { name: "09:00 захиалагдсан" }) as HTMLButtonElement).disabled, true);
@@ -181,13 +189,47 @@ test("a conflict created by another user refreshes availability and locks the ne
   const view = mount([]);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
   testing.fireEvent.click(view.getByRole("button", { name: "09:00 сонгох" }));
-  testing.fireEvent.change(view.getByLabelText("Нэр"), { target: { value: "Example" } });
-  testing.fireEvent.submit(view.getByLabelText("Нэр").closest("form")!);
+  testing.fireEvent.change(view.getByLabelText(field("Нэр")), { target: { value: "Example" } });
+  testing.fireEvent.submit(view.getByLabelText(field("Нэр")).closest("form")!);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ error: "Already booked" }, { status: 409 })));
   assert.equal((view.getByRole("button", { name: "Хадгалах" }) as HTMLButtonElement).disabled, true);
   await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: slots })));
   assert.equal((view.getByRole("button", { name: "09:00 захиалагдсан" }) as HTMLButtonElement).disabled, true);
-  assert.equal(view.container.querySelector<HTMLInputElement>('input[name="startTime"]')!.value, "08:30");
+  assert.equal(view.container.querySelector<HTMLInputElement>('input[name="startTime"]')!.value, "", "another free time is never picked silently");
+  assert.match(view.getAllByRole("alert").map((alert) => alert.textContent).join(" "), /Сонгосон 09:00 цаг одоо боломжгүй/);
+});
+
+test("the booking form starts with nothing pre-selected and summarises the booking before saving", async () => {
+  const requests = mockAvailability();
+  const view = testing.render(<AppointmentsClient
+    initialDate="2026-09-28"
+    initialAppointments={[]}
+    doctors={[{ id: "doctor-uran", label: "Б. Уран" }, { id: "other-doctor", label: "Өөр эмч" }]}
+    services={[{ id: "service", label: "Хүүхдийн эмчийн үзлэг" }, { id: "vaccine", label: "Вакцин" }]}
+  />);
+  testing.fireEvent.click(view.getByRole("button", { name: "Шинэ захиалга" }));
+  assert.equal((view.getByLabelText(field("Эмч")) as HTMLSelectElement).value, "");
+  assert.equal((view.getByLabelText(field("Үйлчилгээ")) as HTMLSelectElement).value, "");
+  assert.ok(view.getByText("Сул цагийг харахын тулд эхлээд эмч сонгоно уу."));
+  assert.match(view.getByText(/^Дутуу:/).textContent ?? "", /хүүхэд, эмч, үйлчилгээ, цаг/);
+
+  testing.fireEvent.change(view.getByLabelText("Хүүхэд хайх *"), { target: { value: "Эрдэнэ" } });
+  await testing.waitFor(() => assert.ok(requests.some((request) => request.url === "/api/patients?q=%D0%AD%D1%80%D0%B4%D1%8D%D0%BD%D1%8D")));
+  await testing.act(async () => requests.find((request) => request.url.startsWith("/api/patients"))!.resolve(Response.json({ patients: [
+    { id: "patient-1", firstName: "Эрдэнэ", lastName: "Батын", registerNo: "АА00112233", phone: "99112233", birthDate: "2023-01-15" },
+  ] })));
+  testing.fireEvent.click(view.getByRole("button", { name: "Батын Эрдэнэ сонгох" }));
+  testing.fireEvent.change(view.getByLabelText(field("Эмч")), { target: { value: "doctor-uran" } });
+  testing.fireEvent.change(view.getByLabelText(field("Үйлчилгээ")), { target: { value: "service" } });
+  await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
+  testing.fireEvent.click(view.getByRole("button", { name: "10:00 сонгох" }));
+  assert.match(view.getByText(/^Баталгаажуулах:/).parentElement!.textContent ?? "", /Батын Эрдэнэ · Б. Уран · Хүүхдийн эмчийн үзлэг · 2026.09.28 · 10:00–10:30/);
+
+  testing.fireEvent.submit(view.getByRole("button", { name: "Хадгалах" }).closest("form")!);
+  const body = JSON.parse(String(requests.at(-1)!.body));
+  assert.equal(body.patientId, "patient-1");
+  assert.equal(body.patientPhone, undefined, "a booking never edits the selected record");
+  assert.equal(body.startTime, "10:00");
 });
 
 for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
@@ -196,12 +238,12 @@ for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
     const view = mount([]);
     await testing.act(async () => requests[0].resolve(Response.json({ appointments: [] })));
     if (bookingDate !== "2026-09-28") {
-      testing.fireEvent.change(view.getByLabelText("Огноо"), { target: { value: bookingDate } });
+      testing.fireEvent.change(view.getByLabelText(field("Огноо")), { target: { value: bookingDate } });
     }
     await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: [] })));
-    testing.fireEvent.change(view.getByLabelText("Нэр"), { target: { value: "New patient" } });
+    testing.fireEvent.change(view.getByLabelText(field("Нэр")), { target: { value: "New patient" } });
     testing.fireEvent.click(view.getByRole("button", { name: "09:00 сонгох" }));
-    testing.fireEvent.submit(view.getByLabelText("Нэр").closest("form")!);
+    testing.fireEvent.submit(view.getByLabelText(field("Нэр")).closest("form")!);
 
     const saveRequest = requests.at(-1)!;
     assert.equal(saveRequest.method, "POST");
@@ -218,7 +260,7 @@ for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
     };
     await testing.act(async () => saveRequest.resolve(Response.json({ appointment: created }, { status: 201 })));
 
-    assert.equal(view.queryByLabelText("Нэр"), null);
+    assert.equal(view.queryByLabelText(field("Нэр")), null);
     const refreshRequest = requests.slice(requestCount).find((request) => request.url === `/api/appointments?date=${bookingDate}`);
     assert.ok(refreshRequest, "a successful save must reload the booked day's list without waiting for SSE");
     assert.equal((view.getByLabelText("Огноогоор шүүх") as HTMLInputElement).value, bookingDate);
@@ -227,7 +269,9 @@ for (const bookingDate of ["2026-09-28", "2026-10-01"]) {
     assert.match(view.getByRole("status").textContent ?? "", /Захиалга амжилттай үүслээ/);
 
     testing.fireEvent.click(view.getByRole("button", { name: "Шинэ захиалга" }));
-    assert.equal((view.getByLabelText("Огноо") as HTMLInputElement).value, bookingDate);
+    assert.equal((view.getByLabelText(field("Огноо")) as HTMLInputElement).value, bookingDate);
+    assert.equal((view.getByLabelText(field("Эмч")) as HTMLSelectElement).value, "", "the next booking starts without a doctor chosen");
+    testing.fireEvent.change(view.getByLabelText(field("Эмч")), { target: { value: "doctor-uran" } });
     await testing.act(async () => requests.at(-1)!.resolve(Response.json({ appointments: slots })));
     assert.equal((view.getByRole("button", { name: "09:00 захиалагдсан" }) as HTMLButtonElement).disabled, true);
   });
@@ -369,14 +413,14 @@ test("a local payment refreshes both summary and appointments without waiting fo
       <DailyAppointments initialDate={summary.date} initialAppointments={[paidAppointment]} />
     </>);
     assert.equal(requests.length, 0);
-    testing.fireEvent.click(view.getByRole("button", { name: "Төлөгдсөн болгох" }));
+    testing.fireEvent.click(view.getByRole("button", { name: "Төлбөр авсан" }));
     assert.equal(requests[0].method, "PATCH");
     await testing.act(async () => requests[0].resolve(Response.json({ paymentOrder: {
       appointmentId: appointment.id, appointmentDate: summary.date, doctorId: appointment.doctor.id,
     } })));
     await testing.waitFor(() => assert.ok(requests.some((request) => request.url === "/api/dashboard")));
     assert.ok(requests.some((request) => request.url === `/api/appointments?date=${summary.date}`));
-    assert.equal(view.queryByRole("button", { name: "Төлөгдсөн болгох" }), null);
+    assert.equal(view.queryByRole("button", { name: "Төлбөр авсан" }), null);
   } finally {
     window.confirm = originalConfirm;
   }

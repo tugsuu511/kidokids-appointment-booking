@@ -23,7 +23,7 @@ function duration(record: AttendanceRecord) {
 function status(record: AttendanceRecord) {
   if (record.checkOut) return { label: "Дууссан", color: "bg-emerald-50 text-emerald-800" };
   if (record.missedCheckOut) return { label: "Гаралт бүртгээгүй", color: "bg-amber-50 text-amber-800" };
-  return { label: "Нээлттэй", color: "bg-sky-50 text-sky-800" };
+  return { label: "Үргэлжилж буй", color: "bg-sky-50 text-sky-800" };
 }
 
 function exitTime(record: AttendanceRecord) {
@@ -103,7 +103,7 @@ export function AttendanceCalendar({ month, from, to, records, employees, showNa
     </div>
     <div className="flex flex-wrap items-center gap-4 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
       <span>Энэ сард {records.length} бүртгэл</span>
-      {[{ label: "Дууссан", color: "bg-emerald-500" }, { label: "Нээлттэй", color: "bg-sky-500" }, { label: "Гаралт бүртгээгүй", color: "bg-amber-500" }].map((state) => <span key={state.label} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${state.color}`} />{state.label}</span>)}
+      {[{ label: "Дууссан", color: "bg-emerald-500" }, { label: "Үргэлжилж буй", color: "bg-sky-500" }, { label: "Гаралт бүртгээгүй", color: "bg-amber-500" }].map((state) => <span key={state.label} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${state.color}`} />{state.label}</span>)}
     </div>
     {!records.length ? <p className="border-t border-slate-100 p-4 text-sm text-slate-500">Сонгосон сард цагийн бүртгэл алга.</p> : null}
     {selectedDate ? <div className="border-t border-slate-200 bg-slate-50 p-4" aria-live="polite">

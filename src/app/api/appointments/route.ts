@@ -168,18 +168,21 @@ export async function POST(request: Request) {
       if (!resolvedPatientId && registerNo) {
         const registeredPatient = await tx.patient.findFirst({
           where: { registerNo: { equals: registerNo, mode: "insensitive" } },
-          select: { id: true },
+          select: { id: true, firstName: true, lastName: true },
         });
-        resolvedPatientId = registeredPatient?.id;
-        if (registeredPatient && (phone || birthDate || patientGender)) {
-          await tx.patient.update({
-            where: { id: registeredPatient.id },
-            data: {
-              ...(phone ? { phone } : {}),
-              ...(birthDate ? { birthDate } : {}),
-              ...(patientGender ? { gender: patientGender } : {}),
-            },
-          });
+        // A booking never edits an existing record: phone or other changes are
+        // made from the patient's profile. A register number that belongs to a
+        // differently named child is a typo or a mix-up, so it is refused
+        // instead of attaching the booking to someone else.
+        if (registeredPatient) {
+          const sameName = registeredPatient.firstName.trim().toLowerCase() === firstName.trim().toLowerCase();
+          if (!sameName) {
+            throw new BookingRuleError(
+              `Энэ РД «${`${registeredPatient.lastName} ${registeredPatient.firstName}`.trim()}» нэр дээр бүртгэлтэй байна. Хайлтаас тухайн хүүхдийг сонгох эсвэл РД-г шалгана уу.`,
+              409,
+            );
+          }
+          resolvedPatientId = registeredPatient.id;
         }
       }
 

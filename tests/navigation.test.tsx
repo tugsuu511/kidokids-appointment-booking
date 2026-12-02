@@ -38,6 +38,7 @@ function mount(role: Role = "ADMIN", pathname = "/doctors") {
     if (String(url) === "/api/auth/session") return Promise.resolve(Response.json({
       user: { role, fullName: "Test user" },
     }));
+    if (String(url) === "/api/attendance/shift") return Promise.resolve(Response.json({ open: null }));
     return new Promise<Response>((resolve) => requests.push({ resolve, url: String(url), method: init?.method }));
   };
   const router: AppRouterInstance = {
@@ -93,7 +94,7 @@ test("nurses can access their landing page and own attendance without the appoin
   assert.equal(view.queryByRole("link", { name: "Хяналтын самбар" }), null);
   await testing.act(async () => {});
   assert.equal(view.getAllByRole("link").length, 3);
-  assert.ok(view.getByRole("link", { name: "Нууц үг солих" }));
+  assert.ok(view.getByRole("link", { name: "Миний нууц үг" }));
   assert.ok(view.getByRole("link", { name: "Миний цагийн тайлан" }));
   assert.ok(view.getByRole("link", { name: "Сувилагчийн хэсэг" }));
   assert.equal(view.queryByRole("link", { name: "Цаг захиалга" }), null);

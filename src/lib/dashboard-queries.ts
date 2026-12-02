@@ -8,7 +8,26 @@ export async function getDashboardSummary(date: string): Promise<DashboardSummar
   const day = dateFromValue(date);
   if (!day) throw new Error("Invalid dashboard date");
 
-  const [totals, orders, pending] = await Promise.all([
+  // Every pending payment is listed so the count on the panel matches its rows;
+  // paid ones are shown only as recent history.
+  const orderSelect = {
+    id: true,
+    amount: true,
+    description: true,
+    status: true,
+    updatedAt: true,
+    appointment: {
+      select: {
+        appointmentDate: true,
+        status: true,
+        patient: { select: { firstName: true, lastName: true, phone: true } },
+        doctor: { select: { fullName: true } },
+        service: { select: { name: true } },
+      },
+    },
+  } as const;
+
+  const [totals, pendingOrders, recentPaid, pending] = await Promise.all([
     prisma.appointment.groupBy({
       where: { appointmentDate: { gte: day, lt: nextDay(day) } },
       by: ["status"],
@@ -16,24 +35,17 @@ export async function getDashboardSummary(date: string): Promise<DashboardSummar
     }),
     prisma.paymentOrder.findMany({
       relationLoadStrategy: "join",
+      where: { status: "PENDING" },
+      orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+      take: 500,
+      select: orderSelect,
+    }),
+    prisma.paymentOrder.findMany({
+      relationLoadStrategy: "join",
+      where: { status: { not: "PENDING" } },
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
       take: 10,
-      select: {
-        id: true,
-        amount: true,
-        description: true,
-        status: true,
-        updatedAt: true,
-        appointment: {
-          select: {
-            appointmentDate: true,
-            status: true,
-            patient: { select: { firstName: true, lastName: true, phone: true } },
-            doctor: { select: { fullName: true } },
-            service: { select: { name: true } },
-          },
-        },
-      },
+      select: orderSelect,
     }),
     prisma.paymentOrder.aggregate({
       where: { status: "PENDING" },
@@ -48,7 +60,7 @@ export async function getDashboardSummary(date: string): Promise<DashboardSummar
     byStatus: Object.fromEntries(totals.map((item) => [item.status, item._count._all])),
     pendingCount: pending._count._all,
     pendingAmount: pending._sum.amount?.toString() ?? "0",
-    orders: orders.map((order) => ({
+    orders: [...pendingOrders, ...recentPaid].map((order) => ({
       ...order,
       amount: order.amount.toString(),
       updatedAt: order.updatedAt.toISOString(),

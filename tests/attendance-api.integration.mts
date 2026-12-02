@@ -60,38 +60,46 @@ try {
     }
     assert.equal((await call("/attendance", "GET", account.cookie)).status, 200);
   }
-  console.log("ok: login recording, page access, admin reporting and employee data isolation");
+  console.log("ok: page access, admin reporting and employee data isolation");
 
-  await Promise.all(Array.from({ length: 5 }, () => login(nurse.username)));
-  assert.equal(await prisma.attendance.count({ where: { userId: nurse.id } }), 1);
-  assert.equal((await call("/api/auth/logout", "GET", nurse.cookie)).status, 405);
+  const shift = (cookie: string, action: "start" | "finish") => call("/api/attendance/shift", "POST", cookie, { action });
+  assert.equal(await prisma.attendance.count({ where: { userId: nurse.id } }), 0, "signing in does not start a shift");
+  assert.equal((await call("/api/attendance/shift", "GET", "")).status, 401);
+  assert.equal((await call("/api/attendance/shift", "GET", nurse.cookie)).data.open, null);
+  await Promise.all(Array.from({ length: 5 }, () => shift(nurse.cookie, "start")));
+  assert.equal(await prisma.attendance.count({ where: { userId: nurse.id } }), 1, "concurrent starts share one open shift");
   let open = await prisma.attendance.findFirstOrThrow({ where: { userId: nurse.id, checkOut: null } });
+  assert.equal((await call("/api/attendance/shift", "GET", nurse.cookie)).data.open.id, open.id);
   await assert.rejects(prisma.attendance.create({ data: { userId: nurse.id } }), { code: "P2002" });
+  assert.equal((await call("/api/auth/logout", "GET", nurse.cookie)).status, 405);
   assert.equal((await call("/api/auth/logout", "POST", nurse.cookie)).status, 303);
+  assert.equal((await prisma.attendance.findUniqueOrThrow({ where: { id: open.id } })).checkOut, null, "signing out keeps the shift running");
+  nurse.cookie = await login(nurse.username);
+  assert.equal((await shift(nurse.cookie, "finish")).status, 200);
   const finished = await prisma.attendance.findUniqueOrThrow({ where: { id: open.id } });
   assert.ok(finished.checkOut && finished.checkOut >= finished.checkIn);
-  assert.equal((await call("/api/auth/logout", "POST", nurse.cookie)).status, 303);
-  assert.equal((await prisma.attendance.findUniqueOrThrow({ where: { id: open.id } })).checkOut?.getTime(), finished.checkOut.getTime());
-  const freshCookie = await login(nurse.username);
-  await call("/api/auth/logout", "POST", nurse.cookie);
-  open = await prisma.attendance.findFirstOrThrow({ where: { userId: nurse.id, checkOut: null, missedCheckOut: false } });
-  assert.notEqual(open.id, finished.id, "old browser logout cannot close a new shift");
-  console.log("ok: concurrent login deduplication, database constraint, idempotent checkout and old-session protection");
+  assert.equal((await shift(nurse.cookie, "finish")).status, 200);
+  assert.equal((await prisma.attendance.findUniqueOrThrow({ where: { id: open.id } })).checkOut?.getTime(), finished.checkOut.getTime(), "finishing twice is harmless");
+  console.log("ok: shifts are independent of login/logout; concurrent starts deduplicate; finishing is idempotent");
 
+  await shift(nurse.cookie, "start");
+  open = await prisma.attendance.findFirstOrThrow({ where: { userId: nurse.id, checkOut: null, missedCheckOut: false } });
   await prisma.attendance.update({ where: { id: open.id }, data: { checkIn: new Date(Date.now() - 25 * 3600000) } });
-  const afterStaleCookie = await login(nurse.username);
+  assert.equal((await call("/api/attendance/shift", "GET", nurse.cookie)).data.open, null, "a shift older than 24 hours is no longer in progress");
+  const stale = await call(`/api/attendance?from=${attendanceDate(new Date(Date.now() - 25 * 3600000))}&to=${attendanceDate()}`, "GET", nurse.cookie);
+  assert.equal(stale.data.summary[0].missed, 1);
+  assert.equal(stale.data.summary[0].ongoing, 0);
+  await shift(nurse.cookie, "start");
   assert.equal((await prisma.attendance.findUniqueOrThrow({ where: { id: open.id } })).missedCheckOut, true);
-  await call("/api/auth/logout", "POST", freshCookie);
-  assert.equal(await prisma.attendance.count({ where: { userId: nurse.id, checkOut: null, missedCheckOut: false } }), 1);
-  await call("/api/auth/logout", "POST", afterStaleCookie);
-  const longCookie = await login(nurse.username);
   const longRecord = await prisma.attendance.findFirstOrThrow({ where: { userId: nurse.id, checkOut: null, missedCheckOut: false } });
+  assert.notEqual(longRecord.id, open.id, "a stale shift is closed as missed and a new one starts");
   await prisma.attendance.update({ where: { id: longRecord.id }, data: { checkIn: new Date(Date.now() - 25 * 3600000) } });
-  await call("/api/auth/logout", "POST", longCookie);
+  await shift(nurse.cookie, "finish");
   const longFinished = await prisma.attendance.findUniqueOrThrow({ where: { id: longRecord.id } });
   assert.equal(longFinished.missedCheckOut, false);
-  assert.ok(longFinished.checkOut, "explicit checkout must preserve the actual exit time even after 24 hours");
-  console.log("ok: stale logins start a new record; explicit checkout preserves long shifts");
+  assert.ok(longFinished.checkOut, "explicit finish must preserve the actual exit time even after 24 hours");
+  const afterStaleCookie = nurse.cookie;
+  console.log("ok: stale shifts count as missed checkouts; explicit finish preserves long shifts");
 
   const fixtures = [
     { checkIn: new Date("2025-09-30T15:59:59Z"), checkOut: new Date("2025-09-30T16:00:00Z") },

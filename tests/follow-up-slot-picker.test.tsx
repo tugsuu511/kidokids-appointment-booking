@@ -33,10 +33,10 @@ test("follow-up slots exclude the doctor's bookings and hours off, and fill the 
   })));
 
   const slot = (name: string) => view.getByRole("button", { name }) as HTMLButtonElement;
-  assert.equal(slot("08:30 боломжгүй").disabled, true);
+  assert.equal(view.queryByRole("button", { name: /^08:30/ }), null, "hours off are not offered");
   assert.equal(slot("09:30 боломжгүй").disabled, true);
   assert.equal(slot("10:00 сонгох").disabled, false, "a cancelled booking frees its slot");
-  assert.equal(slot("11:00 боломжгүй").disabled, true);
+  assert.equal(view.queryByRole("button", { name: /^11:00/ }), null);
   const field = (name: string) => view.container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!.value;
   assert.equal(field("startTime"), "", "nothing is chosen for the doctor");
   testing.fireEvent.click(slot("10:30 сонгох"));

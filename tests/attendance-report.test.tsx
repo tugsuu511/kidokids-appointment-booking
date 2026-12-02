@@ -17,15 +17,15 @@ afterEach(() => { testing.cleanup(); globalThis.fetch = originalFetch; });
 function report() {
   return {
     employees: [{ id: "nurse", fullName: "Test Nurse", role: "NURSE", isActive: true }],
-    summary: [{ userId: "nurse", sessions: 56, days: 4, completed: 55, incomplete: 1, durationMs: 30 * 3600000 }],
+    summary: [{ userId: "nurse", sessions: 56, days: 4, completed: 54, ongoing: 1, missed: 1, durationMs: 30 * 3600000 }],
     total: 56, page: 1, pageSize: 50,
     records: [{ id: "first", userId: "nurse", checkIn: "2026-09-30T16:00:00Z", checkOut: "2026-09-30T18:00:00Z", missedCheckOut: false }],
   };
 }
-function mount(isAdmin = false, checkoutError = false, hasAttendance = true) {
+function mount(isAdmin = false) {
   const requests: { url: string; resolve: (response: Response) => void }[] = [];
   globalThis.fetch = (url) => new Promise<Response>((resolve) => requests.push({ url: String(url), resolve }));
-  const view = testing.render(<AttendanceReport isAdmin={isAdmin} defaults={{ from: "2026-10-01", to: "2026-10-06" }} checkoutError={checkoutError} hasAttendance={hasAttendance} />);
+  const view = testing.render(<AttendanceReport isAdmin={isAdmin} defaults={{ from: "2026-10-01", to: "2026-10-06" }} />);
   return { view, requests };
 }
 
@@ -98,12 +98,14 @@ test("monthly navigation preserves the employee and crosses year boundaries", as
   await testing.act(async () => requests[3].resolve(Response.json(report())));
 });
 
-test("checkout failure and older sessions have actionable messages and missing exits show no duration", async () => {
-  const { view, requests } = mount(false, true, false);
-  assert.match(view.getByRole("alert").textContent ?? "", /Дахин «Гарах»/);
-  assert.ok(view.getByText(/Гараад дахин нэвтэрч/));
+test("ongoing and missed checkouts are counted separately and missing exits show no duration", async () => {
+  const { view, requests } = mount();
+  await testing.act(async () => requests[0].resolve(Response.json(report())));
+  assert.ok(view.getByText("Үргэлжилж буй", { selector: "p" }));
+  assert.ok(view.getByText("Гаралт бүртгээгүй", { selector: "p" }));
+  testing.fireEvent.click(view.getByRole("button", { name: "Шинэчлэх" }));
   const data = report();
-  await testing.act(async () => requests[0].resolve(Response.json({ ...data, records: [
+  await testing.act(async () => requests[1].resolve(Response.json({ ...data, records: [
     { ...data.records[0], checkOut: null, missedCheckOut: true },
   ] })));
   testing.fireEvent.click(view.getByRole("button", { name: "2026-10-01, 1 бүртгэл" }));
