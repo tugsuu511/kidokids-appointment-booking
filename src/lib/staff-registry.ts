@@ -49,7 +49,9 @@ export async function getStaffRegistry() {
     prisma.doctor.findMany({ where: { userId: null }, select: doctorSelect }),
     prisma.staffType.findMany({ select: { id: true, name: true, role: true }, orderBy: { name: "asc" } }),
   ]);
-  return { members: [...users.map(accountMember), ...doctors.map(doctorMember)], types };
+  // Sorted here, not in the client: Node and browsers collate "mn" differently, which broke hydration.
+  const members = [...users.map(accountMember), ...doctors.map(doctorMember)].sort((a, b) => a.fullName.localeCompare(b.fullName, "mn"));
+  return { members, types };
 }
 
 export class StaffRegistryError extends Error {

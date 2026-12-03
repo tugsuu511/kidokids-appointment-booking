@@ -9,7 +9,7 @@ export default async function ServicesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Үйлчилгээ</h1>
-        <p className="mt-2 text-slate-600">Үйлчилгээний нэр, үнэ, үргэлжлэх хугацаа. Өөрчлөлт зөвхөн шинэ захиалгад нөлөөлнө.</p>
+        <p className="mt-2 text-slate-600">Үйлчилгээний нэр, үнэ. Өөрчлөлт зөвхөн шинэ захиалгад нөлөөлнө.</p>
       </div>
       <ServiceCatalogClient initialCatalog={catalog} />
     </div>

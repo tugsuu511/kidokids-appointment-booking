@@ -218,7 +218,7 @@ try {
   assert.equal((await call("/api/appointments", "GET", undefined, orphanSession)).status, 401);
   const patient = await prisma.patient.create({ data: { firstName: "Test", lastName: prefix, phone: "99000001" }, select: { id: true } });
   patientId = patient.id;
-  const service = await prisma.service.create({ data: { name: prefix, durationMin: 30, price: 1000 }, select: { id: true } });
+  const service = await prisma.service.create({ data: { name: prefix, price: 1000 }, select: { id: true } });
   serviceId = service.id;
   const appointment = await prisma.appointment.create({ data: { patientId: patient.id, serviceId: service.id, doctorId: orphan.id, appointmentDate: new Date("2035-01-01T00:00:00Z"), startTime: "09:00", endTime: "09:30" } });
   appointmentId = appointment.id;

@@ -13,7 +13,6 @@ import { describeWorkingHours, isWithinWorkingHours, unrestrictedHours, type Wor
 import { defaultSlotMinutes, slotEndTime, slotLegend, slotStatusStyles, slotsForHours, timeToMinutes } from "@/lib/slots";
 
 type Option = { id: string; label: string };
-type ServiceOption = Option & { durationMin?: number };
 type SlotAppointment = { startTime: string; endTime: string; status: AppointmentStatusValue };
 type Availability = { key: string; slots: SlotAppointment[]; workingHours: WorkingHours; error: string };
 
@@ -23,7 +22,7 @@ const requiredMark = <span aria-hidden="true" className="text-red-600">*</span>;
 /** Pre-select only when there is nothing to choose between. */
 const onlyOption = (options: Option[]) => (options.length === 1 ? options[0].id : "");
 
-export function AppointmentsClient({ initialDate, initialAppointments, doctors, services, initialPatient = null }: { initialDate: string; initialAppointments: Appointment[]; doctors: Option[]; services: ServiceOption[]; initialPatient?: PickedPatient | null }) {
+export function AppointmentsClient({ initialDate, initialAppointments, doctors, services, initialPatient = null }: { initialDate: string; initialAppointments: Appointment[]; doctors: Option[]; services: Option[]; initialPatient?: PickedPatient | null }) {
   const [appointments, setAppointments] = useState(initialAppointments);
   const [isOpen, setIsOpen] = useState(Boolean(initialPatient));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -39,8 +38,7 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
   const [doctorId, setDoctorId] = useState(onlyOption(doctors));
   const [startTime, setStartTime] = useState("");
   const [serviceId, setServiceId] = useState(onlyOption(services));
-  const service = services.find((item) => item.id === serviceId);
-  const duration = service?.durationMin ?? defaultSlotMinutes;
+  const duration = defaultSlotMinutes;
   const availabilityKey = `${doctorId}:${date}:${availabilityVersion}`;
   const currentAvailability = availability?.key === availabilityKey ? availability : null;
   const availabilityError = currentAvailability?.error ?? "";
@@ -156,7 +154,7 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
   const summary = [
     patient ? patientDisplayName(patient) : patientMode === "new" ? "Шинэ хүүхэд" : null,
     doctorLabel,
-    service?.label,
+    services.find((item) => item.id === serviceId)?.label,
     date ? formatAppointmentDate(date) : null,
     selectedStartTime ? `${selectedStartTime}–${slotEndTime(selectedStartTime, duration)}` : null,
   ].filter(Boolean);
@@ -185,7 +183,7 @@ export function AppointmentsClient({ initialDate, initialAppointments, doctors, 
           <h2 className="text-sm font-semibold text-slate-900">2. Эмч, үйлчилгээ, огноо</h2>
           <div className="grid gap-4 md:grid-cols-3">
             <label className="text-sm font-medium text-slate-700">Эмч {requiredMark}<select name="doctorId" value={doctorId} onChange={(event) => { setDoctorId(event.target.value); setStartTime(""); }} required className={selectClass}><option value="" disabled>Эмч сонгох</option>{doctors.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-            <label className="text-sm font-medium text-slate-700">Үйлчилгээ {requiredMark}<select name="serviceId" value={serviceId} onChange={(event) => { setServiceId(event.target.value); setStartTime(""); }} required className={selectClass}><option value="" disabled>Үйлчилгээ сонгох</option>{services.map((item) => <option key={item.id} value={item.id}>{item.label}{item.durationMin ? ` · ${item.durationMin} мин` : ""}</option>)}</select></label>
+            <label className="text-sm font-medium text-slate-700">Үйлчилгээ {requiredMark}<select name="serviceId" value={serviceId} onChange={(event) => { setServiceId(event.target.value); setStartTime(""); }} required className={selectClass}><option value="" disabled>Үйлчилгээ сонгох</option>{services.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
             <label className="text-sm font-medium text-slate-700">Огноо {requiredMark}<Input name="appointmentDate" type="date" value={date} onChange={(event) => { setDate(event.target.value); setStartTime(""); }} required className="mt-2" /></label>
           </div>
         </div>

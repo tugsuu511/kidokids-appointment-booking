@@ -105,7 +105,6 @@ async function main() {
   const service1 = await prisma.service.create({
     data: {
       name: "Хүүхдийн эмчийн үзлэг",
-      durationMin: 30,
       price: 45000,
       isActive: true,
     },
@@ -114,7 +113,6 @@ async function main() {
   const service2 = await prisma.service.create({
     data: {
       name: "Давтан үзлэг",
-      durationMin: 20,
       price: 25000,
       isActive: true,
     },

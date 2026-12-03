@@ -40,7 +40,7 @@ export function ServiceCatalogClient({ initialCatalog }: { initialCatalog: Servi
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
-    const body = { name: String(data.get("name") ?? "").trim(), durationMin: Number(data.get("durationMin")), price: Number(data.get("price")) };
+    const body = { name: String(data.get("name") ?? "").trim(), price: Number(data.get("price")) };
     if (await send("POST", body, "Үйлчилгээ нэмэгдлээ.")) form.reset();
   }
 
@@ -50,18 +50,17 @@ export function ServiceCatalogClient({ initialCatalog }: { initialCatalog: Servi
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Үйлчилгээ">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Үйлчилгээ</th><th className="px-4 py-3">Хугацаа (мин)</th><th className="px-4 py-3">Үнэ (₮)</th><th className="px-4 py-3">Төлөв</th><th className="px-4 py-3 text-right">Үйлдэл</th></tr></thead>
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase text-slate-500"><tr><th className="px-4 py-3">Үйлчилгээ</th><th className="px-4 py-3">Үнэ (₮)</th><th className="px-4 py-3">Төлөв</th><th className="px-4 py-3 text-right">Үйлдэл</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
-              {catalog.services.map((service) => <ServiceRow key={`${service.id}:${service.name}:${service.durationMin}:${service.price}:${service.isActive}`} service={service} busy={busy} send={send} />)}
-              {catalog.services.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-slate-500">Үйлчилгээ бүртгэлгүй.</td></tr> : null}
+              {catalog.services.map((service) => <ServiceRow key={`${service.id}:${service.name}:${service.price}:${service.isActive}`} service={service} busy={busy} send={send} />)}
+              {catalog.services.length === 0 ? <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-500">Үйлчилгээ бүртгэлгүй.</td></tr> : null}
             </tbody>
           </table>
         </div>
 
         <form onSubmit={(event) => void addService(event)} className="flex flex-wrap items-end gap-2 border-t border-slate-100 bg-slate-50/60 p-4">
           <label className="text-xs font-medium text-slate-600">Шинэ үйлчилгээ<Input name="name" required minLength={2} maxLength={100} className="mt-1 w-64 bg-white" /></label>
-          <label className="text-xs font-medium text-slate-600">Хугацаа (мин)<Input name="durationMin" type="number" min={5} max={240} step={5} defaultValue={30} required className="mt-1 w-28 bg-white" /></label>
           <label className="text-xs font-medium text-slate-600">Үнэ (₮)<Input name="price" type="number" min={0} step={100} required className="mt-1 w-36 bg-white" /></label>
           <Button type="submit" size="sm" disabled={busy}><Plus className="h-4 w-4" />Нэмэх</Button>
         </form>
@@ -84,7 +83,6 @@ function ServiceRow({ service, busy, send }: {
     const body = {
       id: service.id,
       name: String(data.get("name") ?? "").trim(),
-      durationMin: Number(data.get("durationMin")),
       price: Number(data.get("price")),
     };
     if (await send("PATCH", body, "Үйлчилгээ шинэчлэгдлээ.")) setEditing(false);
@@ -92,9 +90,9 @@ function ServiceRow({ service, busy, send }: {
 
   if (!editing) {
     return (
-      <tr className={service.isActive ? "" : "text-slate-400"}>
+      // Distinct keys stop React reusing the "Засах" button as the submit button, which submitted the form on the same click.
+      <tr key="view" className={service.isActive ? "" : "text-slate-400"}>
         <td className="px-4 py-3 font-medium">{service.name}<span className="ml-2 text-xs font-normal text-slate-400">{service.appointmentCount} захиалга</span></td>
-        <td className="px-4 py-3">{service.durationMin}</td>
         <td className="px-4 py-3">{money(service.price)}</td>
         <td className="px-4 py-3">{service.isActive ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Идэвхтэй</span> : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">Идэвхгүй</span>}</td>
         <td className="space-x-2 px-4 py-3 text-right">
@@ -108,9 +106,8 @@ function ServiceRow({ service, busy, send }: {
   }
 
   return (
-    <tr className="bg-cyan-50/40">
+    <tr key="edit" className="bg-cyan-50/40">
       <td className="px-4 py-2"><form id={formId} onSubmit={(event) => void save(event)} /><Input form={formId} name="name" defaultValue={service.name} required minLength={2} maxLength={100} aria-label="Үйлчилгээний нэр" className="bg-white" /></td>
-      <td className="px-4 py-2"><Input form={formId} name="durationMin" type="number" min={5} max={240} step={5} defaultValue={service.durationMin} required aria-label="Хугацаа (мин)" className="w-24 bg-white" /></td>
       <td className="px-4 py-2"><Input form={formId} name="price" type="number" min={0} step={100} defaultValue={Number(service.price)} required aria-label="Үнэ" className="w-32 bg-white" /></td>
       <td className="px-4 py-2 text-xs text-slate-500">{service.isActive ? "Идэвхтэй" : "Идэвхгүй"}</td>
       <td className="space-x-2 px-4 py-2 text-right">

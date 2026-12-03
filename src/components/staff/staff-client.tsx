@@ -23,7 +23,8 @@ async function request(url: string, method: string, body: object) {
 }
 
 export function StaffClient({ initialMembers, initialTypes, currentUserId }: { initialMembers: StaffMember[]; initialTypes: StaffTypeOption[]; currentUserId: string }) {
-  const [members, setMembers] = useState(() => sorted(initialMembers));
+  // Keep the server's order for the first render; re-sorting here would differ from SSR.
+  const [members, setMembers] = useState(initialMembers);
   const [types, setTypes] = useState(initialTypes);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<StaffMember | null>(null);

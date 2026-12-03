@@ -99,14 +99,18 @@ Migrations `20261201000000_add_auth_throttle` (new table) and
 additive. Apply them with `npm run db:deploy:production` before deploying this
 code.
 
-Booking slots last as long as the chosen service's `durationMin`. Admins manage
-services at `/services`. Deactivating a service hides it from booking; existing
+New bookings last 30 minutes (`defaultSlotMinutes` in `src/lib/slots.ts`);
+services have no duration. Admins manage services at `/services`. Deactivating a service hides it from booking; existing
 bookings keep their times and prices.
 
 Migration `20261203000000_remove_department` drops the `Department` table and
 `Service.departmentId`. Services that belonged to an inactive department are
 marked inactive first. Apply it with `npm run db:deploy:production` before
 deploying this code. Service names must now be unique across the whole catalog.
+
+Migration `20261203010000_remove_service_duration` drops `Service.durationMin`.
+Existing appointments keep their start and end times. Apply it together with the
+previous migration before deploying this code.
 
 Bookings, reschedules and doctor follow-ups are checked against the doctor's
 weekly hours at `/schedule`. A doctor with no schedule rows at all is not

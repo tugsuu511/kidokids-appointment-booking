@@ -82,8 +82,8 @@ try {
   const doctor = await prisma.doctor.create({ data: { fullName: `${prefix} doctor`, phone: "99000001", userId: doctorUser.id } });
   const otherDoctor = await prisma.doctor.create({ data: { fullName: `${prefix} other`, phone: "99000002" } });
   doctorIds.push(doctor.id, otherDoctor.id);
-  serviceId = (await prisma.service.create({ data: { name: `${prefix} service`, durationMin: 30, price: 10000 } })).id;
-  inactiveServiceId = (await prisma.service.create({ data: { name: `${prefix} retired`, durationMin: 30, price: 10000, isActive: false } })).id;
+  serviceId = (await prisma.service.create({ data: { name: `${prefix} service`, price: 10000 } })).id;
+  inactiveServiceId = (await prisma.service.create({ data: { name: `${prefix} retired`, price: 10000, isActive: false } })).id;
 
   // ------------------------------------------------------- sign-in throttle
   const unknown = await call("/api/auth/login", "POST", { username: `${prefix}_nobody`, password: "Wrong-password-1" });
@@ -213,21 +213,20 @@ try {
   // ------------------------------------------------------ service catalog
   const adminCookie = await login(admin.username);
   assert.equal((await call("/api/services", "GET", undefined, managerCookie)).status, 200, "managers can read the catalog");
-  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 20, price: 5000 }, managerCookie)).status, 403, "only admins edit it");
-  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 7, price: 5000 }, adminCookie)).status, 400, "5-minute steps");
-  const createdService = await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 20, price: 5000 }, adminCookie);
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, price: 5000 }, managerCookie)).status, 403, "only admins edit it");
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, price: -1 }, adminCookie)).status, 400, "price cannot be negative");
+  const createdService = await call("/api/services", "POST", { name: `${prefix} short`, price: 5000 }, adminCookie);
   assert.equal(createdService.status, 201);
-  assert.equal((await call("/api/services", "POST", { name: `${prefix} SHORT`, durationMin: 20, price: 5000 }, adminCookie)).status, 409, "duplicate service name");
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} SHORT`, price: 5000 }, adminCookie)).status, 409, "duplicate service name");
   const shortServiceId = createdService.data.services.find((item: { name: string }) => item.name === `${prefix} short`).id;
-  const repriced = await call("/api/services", "PATCH", { id: shortServiceId, price: 7500, durationMin: 15 }, adminCookie);
+  const repriced = await call("/api/services", "PATCH", { id: shortServiceId, price: 7500 }, adminCookie);
   assert.equal(repriced.status, 200);
   const repricedRow = await prisma.service.findUniqueOrThrow({ where: { id: shortServiceId } });
   assert.equal(repricedRow.price.toString(), "7500");
-  assert.equal(repricedRow.durationMin, 15);
   assert.ok(await prisma.auditLog.findFirst({ where: { entityId: shortServiceId, action: "SERVICE_UPDATED" } }));
-  assert.equal((await book({ startTime: "11:00", endTime: "11:15", serviceId: shortServiceId, patientFirstName: `${prefix}E` })).status, 201, "a 15-minute service books a 15-minute slot");
+  assert.equal((await book({ startTime: "11:00", endTime: "11:30", serviceId: shortServiceId, patientFirstName: `${prefix}E` })).status, 201, "an active service can be booked");
   assert.equal((await call("/api/services", "PATCH", { id: shortServiceId, isActive: false }, adminCookie)).status, 200);
-  assert.equal((await book({ startTime: "11:15", endTime: "11:30", serviceId: shortServiceId, patientFirstName: `${prefix}F` })).status, 400, "inactive services cannot be booked");
+  assert.equal((await book({ startTime: "11:30", endTime: "12:00", serviceId: shortServiceId, patientFirstName: `${prefix}F` })).status, 400, "inactive services cannot be booked");
   console.log("ok: admins manage services; inactive services cannot be booked");
 
   // ------------------------------------------------------- clear schedule
