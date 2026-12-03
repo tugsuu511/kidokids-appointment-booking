@@ -35,7 +35,6 @@ async function main() {
   await prisma.doctorSchedule.deleteMany();
   await prisma.service.deleteMany();
   await prisma.doctor.deleteMany();
-  await prisma.department.deleteMany();
   await prisma.patient.deleteMany();
   await prisma.auditLog.deleteMany();
   await prisma.setting.deleteMany();
@@ -84,10 +83,6 @@ async function main() {
   console.log("Seeded sign-ins (each must change its password on first sign-in):");
   for (const [username, password] of Object.entries(passwords)) console.log(`  ${username}: ${password}`);
 
-  const pediatric = await prisma.department.create({
-    data: { name: "Хүүхдийн эмч", isActive: true },
-  });
-
   const doctor1 = await prisma.doctor.create({
     data: {
       fullName: "Д. Наран",
@@ -112,7 +107,6 @@ async function main() {
       name: "Хүүхдийн эмчийн үзлэг",
       durationMin: 30,
       price: 45000,
-      departmentId: pediatric.id,
       isActive: true,
     },
   });
@@ -122,7 +116,6 @@ async function main() {
       name: "Давтан үзлэг",
       durationMin: 20,
       price: 25000,
-      departmentId: pediatric.id,
       isActive: true,
     },
   });

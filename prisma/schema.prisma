@@ -82,15 +82,6 @@ model StaffType {
   users     User[]
 }
 
-model Department {
-  id        String    @id @default(cuid())
-  name      String    @unique
-  isActive  Boolean   @default(true)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  services  Service[]
-}
-
 model Doctor {
   id           String          @id @default(cuid())
   fullName     String
@@ -129,14 +120,10 @@ model Service {
   name         String
   durationMin  Int
   price        Decimal      @db.Decimal(10, 2)
-  departmentId String
-  department   Department   @relation(fields: [departmentId], references: [id])
   isActive     Boolean      @default(true)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   appointments Appointment[]
-
-  @@index([departmentId])
 }
 
 model DoctorSchedule {

@@ -100,8 +100,13 @@ additive. Apply them with `npm run db:deploy:production` before deploying this
 code.
 
 Booking slots last as long as the chosen service's `durationMin`. Admins manage
-departments and services at `/departments`. Deactivating a department hides
-its services from booking; existing bookings keep their times and prices.
+services at `/services`. Deactivating a service hides it from booking; existing
+bookings keep their times and prices.
+
+Migration `20261203000000_remove_department` drops the `Department` table and
+`Service.departmentId`. Services that belonged to an inactive department are
+marked inactive first. Apply it with `npm run db:deploy:production` before
+deploying this code. Service names must now be unique across the whole catalog.
 
 Bookings, reschedules and doctor follow-ups are checked against the doctor's
 weekly hours at `/schedule`. A doctor with no schedule rows at all is not

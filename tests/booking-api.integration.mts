@@ -25,7 +25,6 @@ const userIds: string[] = [];
 const doctorIds: string[] = [];
 let serviceId: string | undefined;
 let inactiveServiceId: string | undefined;
-let departmentId: string | undefined;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- response shapes vary per route; assertions check them.
 type Result = { status: number; data: any; cookies: string; headers: Headers };
@@ -83,10 +82,8 @@ try {
   const doctor = await prisma.doctor.create({ data: { fullName: `${prefix} doctor`, phone: "99000001", userId: doctorUser.id } });
   const otherDoctor = await prisma.doctor.create({ data: { fullName: `${prefix} other`, phone: "99000002" } });
   doctorIds.push(doctor.id, otherDoctor.id);
-  const department = await prisma.department.create({ data: { name: `${prefix} department` } });
-  departmentId = department.id;
-  serviceId = (await prisma.service.create({ data: { name: `${prefix} service`, durationMin: 30, price: 10000, departmentId } })).id;
-  inactiveServiceId = (await prisma.service.create({ data: { name: `${prefix} retired`, durationMin: 30, price: 10000, departmentId, isActive: false } })).id;
+  serviceId = (await prisma.service.create({ data: { name: `${prefix} service`, durationMin: 30, price: 10000 } })).id;
+  inactiveServiceId = (await prisma.service.create({ data: { name: `${prefix} retired`, durationMin: 30, price: 10000, isActive: false } })).id;
 
   // ------------------------------------------------------- sign-in throttle
   const unknown = await call("/api/auth/login", "POST", { username: `${prefix}_nobody`, password: "Wrong-password-1" });
@@ -216,26 +213,22 @@ try {
   // ------------------------------------------------------ service catalog
   const adminCookie = await login(admin.username);
   assert.equal((await call("/api/services", "GET", undefined, managerCookie)).status, 200, "managers can read the catalog");
-  assert.equal((await call("/api/services", "POST", { kind: "department", name: `${prefix} new dept` }, managerCookie)).status, 403, "only admins edit it");
-  const createdDepartment = await call("/api/services", "POST", { kind: "department", name: `${prefix} new dept` }, adminCookie);
-  assert.equal(createdDepartment.status, 201);
-  assert.equal((await call("/api/services", "POST", { kind: "department", name: `${prefix} new dept` }, adminCookie)).status, 409, "duplicate department");
-  const newDepartmentId = createdDepartment.data.departments.find((item: { name: string }) => item.name === `${prefix} new dept`).id;
-  assert.equal((await call("/api/services", "POST", { kind: "service", name: `${prefix} short`, durationMin: 7, price: 5000, departmentId: newDepartmentId }, adminCookie)).status, 400, "5-minute steps");
-  const createdService = await call("/api/services", "POST", { kind: "service", name: `${prefix} short`, durationMin: 20, price: 5000, departmentId: newDepartmentId }, adminCookie);
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 20, price: 5000 }, managerCookie)).status, 403, "only admins edit it");
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 7, price: 5000 }, adminCookie)).status, 400, "5-minute steps");
+  const createdService = await call("/api/services", "POST", { name: `${prefix} short`, durationMin: 20, price: 5000 }, adminCookie);
   assert.equal(createdService.status, 201);
-  assert.equal((await call("/api/services", "POST", { kind: "service", name: `${prefix} SHORT`, durationMin: 20, price: 5000, departmentId: newDepartmentId }, adminCookie)).status, 409, "duplicate service name in a department");
-  const shortServiceId = createdService.data.departments.find((item: { id: string }) => item.id === newDepartmentId).services[0].id;
-  const repriced = await call("/api/services", "PATCH", { kind: "service", id: shortServiceId, price: 7500, durationMin: 15 }, adminCookie);
+  assert.equal((await call("/api/services", "POST", { name: `${prefix} SHORT`, durationMin: 20, price: 5000 }, adminCookie)).status, 409, "duplicate service name");
+  const shortServiceId = createdService.data.services.find((item: { name: string }) => item.name === `${prefix} short`).id;
+  const repriced = await call("/api/services", "PATCH", { id: shortServiceId, price: 7500, durationMin: 15 }, adminCookie);
   assert.equal(repriced.status, 200);
   const repricedRow = await prisma.service.findUniqueOrThrow({ where: { id: shortServiceId } });
   assert.equal(repricedRow.price.toString(), "7500");
   assert.equal(repricedRow.durationMin, 15);
   assert.ok(await prisma.auditLog.findFirst({ where: { entityId: shortServiceId, action: "SERVICE_UPDATED" } }));
   assert.equal((await book({ startTime: "11:00", endTime: "11:15", serviceId: shortServiceId, patientFirstName: `${prefix}E` })).status, 201, "a 15-minute service books a 15-minute slot");
-  assert.equal((await call("/api/services", "PATCH", { kind: "department", id: newDepartmentId, isActive: false }, adminCookie)).status, 200);
-  assert.equal((await book({ startTime: "11:15", endTime: "11:30", serviceId: shortServiceId, patientFirstName: `${prefix}F` })).status, 400, "services of an inactive department cannot be booked");
-  console.log("ok: admins manage departments and services; inactive departments cannot be booked");
+  assert.equal((await call("/api/services", "PATCH", { id: shortServiceId, isActive: false }, adminCookie)).status, 200);
+  assert.equal((await book({ startTime: "11:15", endTime: "11:30", serviceId: shortServiceId, patientFirstName: `${prefix}F` })).status, 400, "inactive services cannot be booked");
+  console.log("ok: admins manage services; inactive services cannot be booked");
 
   // ------------------------------------------------------- clear schedule
   assert.equal((await call("/api/doctor-schedules", "PUT", { doctorId: doctor.id, windows: null }, managerCookie)).status, 200);
@@ -251,9 +244,6 @@ try {
   const testServiceIds = (await prisma.service.findMany({ where: { OR: [{ name: { startsWith: prefix } }, { id: { in: [serviceId, inactiveServiceId].filter(Boolean) as string[] } }] }, select: { id: true } })).map((item) => item.id);
   await prisma.auditLog.deleteMany({ where: { entityId: { in: testServiceIds } } });
   await prisma.service.deleteMany({ where: { id: { in: testServiceIds } } });
-  const testDepartmentIds = (await prisma.department.findMany({ where: { OR: [{ name: { startsWith: prefix } }, ...(departmentId ? [{ id: departmentId }] : [])] }, select: { id: true } })).map((item) => item.id);
-  await prisma.auditLog.deleteMany({ where: { entityId: { in: testDepartmentIds } } });
-  await prisma.department.deleteMany({ where: { id: { in: testDepartmentIds } } });
   await prisma.attendance.deleteMany({ where: { userId: { in: userIds } } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.authThrottle.deleteMany({ where: { OR: [{ key: { contains: prefix } }, { key: { in: [`login-ip:${clientIp}`, "login-ip:203.0.113.9"] } }] } });

@@ -21,7 +21,7 @@ const managerNavItems = [
 
 const adminNavItems = [
   ...managerNavItems,
-  { href: "/departments", label: "Тасаг, үйлчилгээ", icon: ClipboardList },
+  { href: "/services", label: "Үйлчилгээ", icon: ClipboardList },
   { href: "/doctors", label: "Ажилтны бүртгэл", icon: UserRoundCog },
 ];
 const doctorNavItems = [{ href: "/doctor", label: "Миний үзлэгүүд", icon: Stethoscope }];

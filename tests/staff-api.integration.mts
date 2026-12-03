@@ -22,7 +22,6 @@ const typeIds: string[] = [];
 let appointmentId: string | undefined;
 let patientId: string | undefined;
 let serviceId: string | undefined;
-let departmentId: string | undefined;
 
 async function call(path: string, method = "GET", body?: object, cookie = "") {
   const response = await fetch(`${base}${path}`, {
@@ -106,7 +105,7 @@ try {
   ]) {
     assert.equal((await call(path, method, {}, nurseCookie)).status, 403, `nurse cannot mutate ${path}`);
   }
-  for (const path of ["/dashboard", "/appointments", "/patients", "/doctors", "/doctor", "/reports", "/settings", "/departments", "/queue", "/schedule"]) {
+  for (const path of ["/dashboard", "/appointments", "/patients", "/doctors", "/doctor", "/reports", "/settings", "/services", "/queue", "/schedule"]) {
     const page = await call(path, "GET", undefined, nurseCookie);
     assert.ok(page.response.headers.get("location") === "/nurse" || /<meta[^>]+id="__next-page-redirect"[^>]+content="\d+;url=\/nurse"/.test(page.html), `nurse redirected away from ${path}`);
   }
@@ -219,9 +218,7 @@ try {
   assert.equal((await call("/api/appointments", "GET", undefined, orphanSession)).status, 401);
   const patient = await prisma.patient.create({ data: { firstName: "Test", lastName: prefix, phone: "99000001" }, select: { id: true } });
   patientId = patient.id;
-  const department = await prisma.department.create({ data: { name: prefix }, select: { id: true } });
-  departmentId = department.id;
-  const service = await prisma.service.create({ data: { name: prefix, durationMin: 30, price: 1000, departmentId }, select: { id: true } });
+  const service = await prisma.service.create({ data: { name: prefix, durationMin: 30, price: 1000 }, select: { id: true } });
   serviceId = service.id;
   const appointment = await prisma.appointment.create({ data: { patientId: patient.id, serviceId: service.id, doctorId: orphan.id, appointmentDate: new Date("2035-01-01T00:00:00Z"), startTime: "09:00", endTime: "09:30" } });
   appointmentId = appointment.id;
@@ -251,7 +248,6 @@ try {
   if (appointmentId) await prisma.appointment.deleteMany({ where: { id: appointmentId } });
   if (patientId) await prisma.patient.delete({ where: { id: patientId } });
   if (serviceId) await prisma.service.delete({ where: { id: serviceId } });
-  if (departmentId) await prisma.department.delete({ where: { id: departmentId } });
   await prisma.auditLog.deleteMany({ where: { OR: [{ userId: { in: userIds } }, { entityId: { in: [...userIds, ...doctorIds, ...typeIds] } }] } });
   await prisma.doctorSchedule.deleteMany({ where: { doctorId: { in: doctorIds } } });
   await prisma.doctor.deleteMany({ where: { OR: [{ id: { in: doctorIds } }, { userId: { in: userIds } }] } });
